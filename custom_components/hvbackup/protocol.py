@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from datetime import datetime
 
 DOMAIN = "hvbackup"
@@ -65,6 +66,8 @@ def valid_status(obj):
         ):
             return False
         seen.add(name)
+        if "rule" in row and not isinstance(row["rule"], dict):
+            return False
         dest = row.get("destinations") or []
         if not isinstance(dest, list) or not all(isinstance(d, dict) for d in dest):
             return False
@@ -88,7 +91,7 @@ def failed(vm):
 
 
 def overdue(vm, now, hours):
-    if not hours or not vm.get("auto"):
+    if not hours or not vm.get("auto") or (vm.get("rule") or {}).get("mode") == "off":
         return False
     last = last_copy(vm) or (
         timestamp(vm.get("lastStartUtc")) if vm.get("lastResult") == "ok" else None
@@ -104,8 +107,50 @@ def fresh(data, now):
     return t is not None and -30 <= now - t < 120
 
 
-def command(name, uid, action="start", *, job_id=None, speed_limit_mbps=None):
-    if not name.strip() or any(ord(c) < 32 for c in name):
+def schedule_rule(mode, *, time=None, second=None, days=None, minutes=None):
+    rule = {"mode": mode}
+    if mode == "interval" and type(minutes) is int and 1 <= minutes <= 43200:
+        rule["minutes"] = minutes
+    elif mode in ("daily", "weekly") and minutes is None:
+        for field, value in (("time", time), ("second", second)):
+            if field == "second" and value is None:
+                continue
+            if not isinstance(value, str) or not re.fullmatch(
+                r"(?:[01]\d|2[0-3]):[0-5]\d(?::00)?", value, flags=re.ASCII
+            ):
+                raise ValueError("Use HH:MM in server time")
+            rule[field] = value[:5]
+        if rule["time"] == rule.get("second"):
+            raise ValueError("Choose two different times")
+        if mode == "weekly":
+            if (
+                not isinstance(days, list)
+                or not 1 <= len(days) <= 7
+                or not all(
+                    type(d) in (str, int) and str(d) in list("1234560") for d in days
+                )
+            ):
+                raise ValueError("Select weekdays from Monday (1) to Sunday (0)")
+            values = [str(d) for d in days]
+            if len(values) != len(set(values)):
+                raise ValueError("Duplicate weekdays")
+            rule["days"] = ",".join(values)
+        elif days is not None:
+            raise ValueError("Weekdays require weekly mode")
+        return rule
+    elif mode != "off" or minutes is not None:
+        raise ValueError("Invalid backup mode or interval")
+    if any(v is not None for v in (time, second, days)):
+        raise ValueError("Unexpected schedule fields")
+    return rule
+
+
+def command(
+    name, uid, action="start", *, job_id=None, speed_limit_mbps=None, rule=None
+):
+    if action == "refresh" and name is None:
+        return json.dumps({"requestId": uid})
+    if not isinstance(name, str) or not name.strip() or any(ord(c) < 32 for c in name):
         raise ValueError("Invalid VM name")
     data = {"vm": name, "requestId": uid}
     if action in ("stop", "dequeue"):
@@ -120,6 +165,8 @@ def command(name, uid, action="start", *, job_id=None, speed_limit_mbps=None):
         if type(speed_limit_mbps) is not int or not 0 <= speed_limit_mbps <= 100000:
             raise ValueError("Invalid speed limit")
         data["speedLimitMBps"] = speed_limit_mbps
+    elif action == "rule" and rule:
+        data["rule"] = schedule_rule(**rule)
     elif action != "start":
         raise ValueError("Unsupported command")
     body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))

@@ -103,6 +103,58 @@ async def run():
         ]:
             await status.async_backup("VM", action, **args)
         assert pub.await_count == 4 and not h.inflight
+
+    async def rule_or_refresh(hass, topic, payload, qos, retain):
+        assert not retain and qos == 1
+        cmd = json.loads(payload)
+        action = topic.rsplit("/", 1)[1]
+        if action == "refresh":
+            assert set(cmd) == {"requestId"}
+            # A fresh status may race ahead of the acknowledgement.
+            h.receive(
+                SimpleNamespace(
+                    topic="lab/HV/status",
+                    retain=False,
+                    payload=json.dumps(
+                        {
+                            **h.data,
+                            "vms": [row, {"vm": "Extra"}],
+                            "refreshId": cmd["requestId"],
+                        }
+                    ),
+                )
+            )
+        else:
+            assert action == "rule" and cmd["vm"] == "VM"
+            assert cmd["rule"] == {"mode": "weekly", "time": "02:00", "days": "1,6"}
+        h.receive(
+            SimpleNamespace(
+                topic="lab/HV/ack",
+                retain=False,
+                payload=json.dumps({**cmd, "action": action, "accepted": True}),
+            )
+        )
+
+    with patch.object(hub.mqtt, "async_publish", side_effect=rule_or_refresh) as pub:
+        try:
+            await status.async_set_schedule("VM", "off")
+        except HomeAssistantError:
+            pass
+        else:
+            raise AssertionError("must require explicit rule permission")
+        pub.assert_not_awaited()
+        h.data.update(refreshEnabled=True, rulesEnabled=True)
+        await button.Start(h, None, "refresh").async_press()
+        assert "Extra" in h.rows and not h.refreshing
+        await status.async_set_schedule("VM", "weekly", time="02:00", days=[1, 6])
+        assert pub.await_count == 2
+        at = int(time.time()) + 1800
+        await h.schedule("VM", at)
+        await h.schedule("Extra", at)
+        await h.schedule("VM", at + 100)
+        assert len(h.plans) == 2 and h.plan["vm"] == "Extra"
+        await h.schedule("Extra", 0)
+        assert list(h.plans) == ["VM"] and h.plan["at"] == at + 100
     assert config_flow.Flow.VERSION == 1
     print("PASS runtime")
 

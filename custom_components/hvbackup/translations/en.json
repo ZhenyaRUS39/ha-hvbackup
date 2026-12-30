@@ -34,7 +34,15 @@
   "entity": {
     "sensor": {
       "status": {
-        "name": "Status"
+        "name": "Status",
+        "state": {
+          "idle": "Idle",
+          "running": "Backing up",
+          "queued": "Jobs queued",
+          "restoring": "Restoring",
+          "loading": "Refreshing VMs",
+          "error": "Host error"
+        }
       },
       "last": {
         "name": "Last copy"
@@ -55,12 +63,22 @@
         "name": "Network share free"
       },
       "result": {
-        "name": "Last result"
+        "name": "Last result",
+        "state": {
+          "ok": "Backup completed",
+          "fail": "Backup failed",
+          "error": "Backup error",
+          "failed": "Backup failed",
+          "cancelled": "Backup cancelled"
+        }
       }
     },
     "button": {
       "start": {
         "name": "Back up now"
+      },
+      "refresh": {
+        "name": "Refresh VM list"
       }
     },
     "binary_sensor": {
@@ -68,13 +86,25 @@
         "name": "Online"
       },
       "failed": {
-        "name": "Backup error"
+        "name": "Backup and storage",
+        "state": {
+          "on": "Backup or storage error",
+          "off": "No errors detected"
+        }
       },
       "low": {
-        "name": "Low space"
+        "name": "Backup space",
+        "state": {
+          "on": "Low on space",
+          "off": "Enough free space"
+        }
       },
       "late": {
-        "name": "Overdue"
+        "name": "Backup timeliness",
+        "state": {
+          "on": "Backup overdue",
+          "off": "No overdue backup"
+        }
       }
     }
   },
@@ -98,6 +128,48 @@
         "speed_limit_mbps": {
           "name": "VM speed limit in MB/s (0 for unlimited)"
         }
+      }
+    },
+    "refresh_vms": {
+      "name": "Refresh VM list",
+      "description": "Read all virtual machines from the selected Hyper-V host again."
+    },
+    "set_schedule": {
+      "name": "Change VM schedule",
+      "description": "Save the rule on the HvBackup host. Provide only fields for the chosen mode.",
+      "fields": {
+        "vm": {
+          "name": "Virtual machine"
+        },
+        "mode": {
+          "name": "Frequency",
+          "description": "Daily, specific weekdays, fixed interval or turn off automatic backup."
+        },
+        "time": {
+          "name": "Host time"
+        },
+        "second": {
+          "name": "Second host time"
+        },
+        "days": {
+          "name": "Weekdays"
+        },
+        "minutes": {
+          "name": "Interval in minutes"
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekdays": {
+      "options": {
+        "0": "Sunday",
+        "1": "Monday",
+        "2": "Tuesday",
+        "3": "Wednesday",
+        "4": "Thursday",
+        "5": "Friday",
+        "6": "Saturday"
       }
     }
   }
