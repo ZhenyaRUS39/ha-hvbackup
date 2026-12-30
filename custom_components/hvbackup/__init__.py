@@ -12,7 +12,16 @@ from homeassistant.helpers.storage import Store
 from .hub import Hub
 from .protocol import DOMAIN
 
-PLATFORMS = ["sensor", "binary_sensor", "button"]
+PLATFORMS = [
+    "sensor",
+    "binary_sensor",
+    "button",
+    "number",
+    "select",
+    "switch",
+    "time",
+    "datetime",
+]
 
 
 async def async_setup(hass, config):

@@ -71,6 +71,15 @@
           "failed": "Backup failed",
           "cancelled": "Backup cancelled"
         }
+      },
+      "schedule_state": {
+        "name": "Schedule",
+        "state": {
+          "saved": "Saved in HvBackup",
+          "editing": "Unsaved changes",
+          "changed": "Host rule changed. Discard edits",
+          "read_only": "Read-only"
+        }
       }
     },
     "button": {
@@ -79,6 +88,21 @@
       },
       "refresh": {
         "name": "Refresh VM list"
+      },
+      "save": {
+        "name": "Save schedule"
+      },
+      "reset": {
+        "name": "Discard schedule edits"
+      },
+      "dequeue": {
+        "name": "Remove from queue"
+      },
+      "stop": {
+        "name": "Stop backup"
+      },
+      "cancel": {
+        "name": "Cancel one-time backup"
       }
     },
     "binary_sensor": {
@@ -105,6 +129,64 @@
           "on": "Backup overdue",
           "off": "No overdue backup"
         }
+      }
+    },
+    "number": {
+      "speed": {
+        "name": "Speed limit (0 for unlimited)"
+      },
+      "minutes": {
+        "name": "Backup interval"
+      }
+    },
+    "select": {
+      "mode": {
+        "name": "Frequency",
+        "state": {
+          "off": "Automatic backups off",
+          "daily": "Daily",
+          "weekly": "Selected weekdays",
+          "interval": "Fixed interval"
+        }
+      }
+    },
+    "time": {
+      "time": {
+        "name": "Time 1 · host time"
+      },
+      "second": {
+        "name": "Time 2 · host time"
+      }
+    },
+    "datetime": {
+      "once": {
+        "name": "One-time backup"
+      }
+    },
+    "switch": {
+      "twice": {
+        "name": "Second run per day"
+      },
+      "day_1": {
+        "name": "Day 1 · Monday"
+      },
+      "day_2": {
+        "name": "Day 2 · Tuesday"
+      },
+      "day_3": {
+        "name": "Day 3 · Wednesday"
+      },
+      "day_4": {
+        "name": "Day 4 · Thursday"
+      },
+      "day_5": {
+        "name": "Day 5 · Friday"
+      },
+      "day_6": {
+        "name": "Day 6 · Saturday"
+      },
+      "day_0": {
+        "name": "Day 7 · Sunday"
       }
     }
   },

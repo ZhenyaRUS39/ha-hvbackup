@@ -13,6 +13,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from .editor import fields, options
 from .protocol import (
     DOMAIN,
     command,
@@ -38,6 +39,7 @@ class Hub(DataUpdateCoordinator):
         self.warnings = set()
         self.waiters = {}
         self.plans = {}
+        self.drafts = {}
         self.refreshing = {}
         self.store = Store(hass, 1, DOMAIN + "." + entry.entry_id)
         self.lock = asyncio.Lock()
@@ -108,6 +110,9 @@ class Hub(DataUpdateCoordinator):
             if not valid_status(obj):
                 return
             self.rows = {v["vm"]: v for v in obj["vms"]}
+            for vm in self.drafts.keys() - self.rows.keys():
+                if obj["state"] not in ("loading", "error"):
+                    self.drafts.pop(vm)
             self.data = obj
             rid = obj.get("refreshId")
             if (
@@ -174,6 +179,51 @@ class Hub(DataUpdateCoordinator):
             raise HomeAssistantError("Check host, VM and MQTT command permissions")
         if name in self.inflight:
             raise HomeAssistantError("Command awaiting confirmation")
+
+    def draft(self, name):
+        if name in self.drafts:
+            return self.drafts[name][1]
+        return fields(self.rows.get(name, {}))
+
+    def draft_state(self, name):
+        if not self.controls or self.data.get("rulesEnabled") is not True:
+            return "read_only"
+        if name not in self.drafts:
+            return "saved"
+        original, _ = self.drafts[name]
+        return "editing" if original == fields(self.rows.get(name, {})) else "changed"
+
+    @callback
+    def edit(self, name, key, value):
+        self.check(name)
+        if self.data.get("rulesEnabled") is not True or not self.rows[name].get("rule"):
+            raise HomeAssistantError("Enable MQTT schedule changes in HvBackup")
+        original = fields(self.rows[name])
+        baseline, draft = self.drafts.setdefault(name, (original, original.copy()))
+        draft[key] = value
+        if draft == baseline:
+            self.drafts.pop(name)
+        self.changed()
+
+    @callback
+    def discard(self, name):
+        if name in self.inflight:
+            raise HomeAssistantError("Command awaiting confirmation")
+        self.drafts.pop(name, None)
+        self.changed()
+
+    async def apply(self, name):
+        self.check(name)
+        if self.draft_state(name) != "editing":
+            raise HomeAssistantError("Reload the current schedule before editing")
+        draft = self.draft(name)
+        rule = options(draft)
+        if rule == options(self.drafts[name][0]):
+            raise HomeAssistantError(
+                "Select the frequency matching the fields you changed"
+            )
+        await self.send(name, "rule", rule=rule)
+        self.discard(name)
 
     async def start(self, name, uid=None):
         await self.send(name, "start", uid=uid)

@@ -26,6 +26,10 @@ Choose a VM to start an extra backup, schedule a one-shot run, stop an active jo
 
 Use HvBackup 1.26.0 or newer and enable **Остановка, очередь и скорость** in its MQTT settings for the new commands. Allow the integration to publish to `command/stop`, `command/dequeue` and `command/speed` under the base topic. Older hosts still support immediate and timed backups. Refresh the dashboard after updating the integration and restarting Home Assistant.
 
+## Native device controls (1.3.0)
+
+Open **Settings → Devices & services → HvBackup** and select a VM. Choose frequency, weekdays, host-clock times (enable a second run if needed) or interval, then press **Save schedule**. Each VM has one shared draft held in HA memory until saved, discarded or restarted. If another client changes the host rule, discard the old draft before editing again. The **Schedule** sensor shows its status. One-time date and transfer limit are applied immediately. Start, stop, dequeue, cancel and inventory refresh are available on the device page too.
+
 ## Per-VM schedules (1.2.0)
 
 Install [HvBackup 1.27.0](https://github.com/ZhenyaRUS39/HvBackup/releases/tag/v1.27.0). Enable publishing, MQTT starts and the separate **Разрешить менять расписания ВМ по MQTT** option. Enable commands in the integration. Allow the trusted client to publish to `command/rule` and `command/refresh` under the base topic.

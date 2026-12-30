@@ -4,13 +4,25 @@ import asyncio
 import json
 import time
 from datetime import UTC, datetime
+from datetime import time as clock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.hvbackup import binary_sensor, button, config_flow, hub, sensor
+from custom_components.hvbackup import (
+    binary_sensor,
+    button,
+    config_flow,
+    hub,
+    number,
+    select,
+    sensor,
+    switch,
+)
+from custom_components.hvbackup import datetime as date_entities
+from custom_components.hvbackup import time as time_entities
 
 
 async def run():
@@ -155,6 +167,69 @@ async def run():
         assert len(h.plans) == 2 and h.plan["vm"] == "Extra"
         await h.schedule("Extra", 0)
         assert list(h.plans) == ["VM"] and h.plan["at"] == at + 100
+    # Native device page and Lovelace control the same VM through a single hub.
+    row = h.rows["VM"]
+    row.update(auto=True, rule={"mode": "daily", "time": "01:55"}, speedLimitMBps=30)
+    mode = select.Frequency(h, "VM", "mode")
+    monday = switch.Toggle(h, "VM", "day_1")
+    saturday = switch.Toggle(h, "VM", "day_6")
+    twice = switch.Toggle(h, "VM", "twice")
+    first = time_entities.RunTime(h, "VM", "time")
+    second = time_entities.RunTime(h, "VM", "second")
+    save = button.Start(h, "VM", "save")
+    reset = button.Start(h, "VM", "reset")
+    state = sensor.Sensor(h, "VM", "schedule_state")
+    assert (
+        mode.available
+        and mode.current_option == "daily"
+        and state.native_value == "saved"
+    )
+    assert (
+        not save.available
+        and not reset.available
+        and first.native_value == clock(1, 55)
+    )
+    with patch.object(hub.mqtt, "async_publish", side_effect=rule_or_refresh) as pub:
+        await mode.async_select_option("weekly")
+        await monday.async_turn_on()
+        await saturday.async_turn_on()
+        await twice.async_turn_on()
+        await second.async_set_value(clock(16, 42))
+        await first.async_set_value(clock(2, 0))
+        assert second.native_value == clock(16, 42) and twice.is_on
+        await twice.async_turn_off()
+        assert save.available and reset.available and "Extra" not in h.drafts
+        assert state.native_value == "editing"
+        pub.assert_not_awaited()
+        await save.async_press()
+        assert pub.await_count == 1 and not h.drafts
+        await mode.async_select_option("interval")
+        amount = number.Amount(h, "VM", "minutes")
+        await amount.async_set_native_value(90)
+        assert amount.native_value == 90
+        row["rule"]["time"] = "05:55"
+        assert state.native_value == "changed" and not save.available
+        await reset.async_press()
+        assert first.native_value == clock(5, 55) and not reset.available
+    once = date_entities.OneShot(h, "VM", "once")
+    at = int(time.time()) + 3600
+    await once.async_set_value(datetime.fromtimestamp(at, UTC))
+    assert once.native_value.timestamp() == at
+    cancel = button.Start(h, "VM", "cancel")
+    assert cancel.available
+    await cancel.async_press()
+    assert not cancel.available and once.native_value is None
+    with patch.object(hub.mqtt, "async_publish", side_effect=control) as pub:
+        speed = number.Amount(h, "VM", "speed")
+        assert speed.native_value == 30 and speed.available
+        action = "speed"
+        await speed.async_set_native_value(0)
+        for action in ("stop", "dequeue"):
+            button_entity = button.Start(h, "VM", action)
+            assert button_entity.available
+            assert not button.Start(h, "Extra", action).available
+            await button_entity.async_press()
+        assert pub.await_count == 3
     assert config_flow.Flow.VERSION == 1
     print("PASS runtime")
 

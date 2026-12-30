@@ -23,11 +23,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Publish the validated 1.2.0 release once
+      - name: Publish the validated 1.3.0 release once
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(python3 -c 'import json;print(json.load(open("custom_components/hvbackup/manifest.json"))["version"])')" = "1.2.0" || exit 0
-          if ! gh release view v1.2.0 >/dev/null 2>&1; then
-            gh release create v1.2.0 --target "$GITHUB_SHA" --title "HvBackup for Home Assistant 1.2.0" --notes "В карточке можно заново запросить список ВМ и менять постоянное расписание каждой машины, включая два времени запуска. Нужен HvBackup 1.27.0 и разрешение на изменение расписаний по MQTT. Разовая дата задаётся отдельно для каждой ВМ. Добавлены значок интеграции и понятные статусы. После установки перезапустите Home Assistant и обновите страницу."
+          test "$(python3 -c 'import json;print(json.load(open("custom_components/hvbackup/manifest.json"))["version"])')" = "1.3.0" || exit 0
+          if ! gh release view v1.3.0 >/dev/null 2>&1; then
+            gh release create v1.3.0 --target "$GITHUB_SHA" --title "HvBackup for Home Assistant 1.3.0" --notes "На странице каждой виртуальной машины появились поля расписания по дням недели, два времени, интервал и кнопки сохранения и сброса. Там же доступны разовый запуск по дате, остановка, очередь, скорость и обновление списка. В Windows достаточно HvBackup 1.27.0 с разрешениями MQTT. Перезапустите Home Assistant после обновления."
           fi

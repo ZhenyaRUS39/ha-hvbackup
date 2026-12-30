@@ -14,13 +14,26 @@ async def async_setup_entry(hass, entry, async_add_entities):
         async_add_entities,
         Sensor,
         ["status"],
-        ["last", "next", "copies", "progress", "disk", "nas", "result"],
+        [
+            "last",
+            "next",
+            "copies",
+            "progress",
+            "disk",
+            "nas",
+            "result",
+            "schedule_state",
+        ],
     )
 
 
 class Sensor(Entity, SensorEntity):
     def __init__(self, hub, vm, key):
         super().__init__(hub, vm, key)
+        if key == "schedule_state":
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = ["saved", "editing", "changed", "read_only"]
+            self._attr_icon = "mdi:calendar-check"
         if key in ("last", "next"):
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
         if key in ("disk", "nas"):
@@ -49,6 +62,8 @@ class Sensor(Entity, SensorEntity):
             return (
                 sum(counts) if counts and all(type(n) is int for n in counts) else None
             )
+        if self.key == "schedule_state":
+            return self.coordinator.draft_state(self.vm)
         if self.key == "result":
             return row.get("lastResult")
         return capacity(row, self.key)
@@ -56,6 +71,12 @@ class Sensor(Entity, SensorEntity):
     @property
     def extra_state_attributes(self):
         h = self.coordinator
+        if self.key == "schedule_state":
+            return {
+                "host_time_zone": h.data.get("timeZone"),
+                "active": self.row.get("auto"),
+                "saved_rule": self.row.get("rule"),
+            }
         if self.key == "status":
             return {
                 **h.data,
