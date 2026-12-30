@@ -4,6 +4,15 @@
 
 Monitor Hyper-V backups over MQTT. Each server has a status sensor and a connectivity indicator. Each VM has backup times, result, copy count, progress, disk and network capacity, problem sensors and a start button.
 
+## Illustrated guides in Russian
+
+| Guide | View | Download |
+|---|---|---|
+| Home Assistant setup, MQTT and the dashboard card (pages 5–6) | [PDF](custom_components/hvbackup/docs/02-HvBackup-Home-Assistant.pdf) | [HTML](https://github.com/ZhenyaRUS39/ha-hvbackup/raw/refs/heads/main/docs/02-HvBackup-Home-Assistant.html) |
+| HvBackup for Windows, backups and recovery | [PDF](https://github.com/ZhenyaRUS39/HvBackup/blob/main/docs/01-HvBackup-Windows.pdf) | [HTML](https://github.com/ZhenyaRUS39/HvBackup/raw/refs/heads/main/docs/01-HvBackup-Windows.html) |
+
+The card in this branch opens the bundled Home Assistant guide from the **Инструкция** link in its footer.
+
 ## Install
 
 1. Set up MQTT in Home Assistant 2026.6 or newer. In HvBackup enable MQTT status publishing on the same broker. Give each host a unique topic such as `hvbackup/HV-01`.

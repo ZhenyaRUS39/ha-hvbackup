@@ -17,7 +17,7 @@ section{padding:16px 18px 8px}.stats{display:grid;grid-template-columns:1fr 1fr;
 h3{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;margin:18px 0 5px;color:var(--mut)}
 summary{cursor:pointer;list-style:none;min-height:61px;padding:9px 0}summary::-webkit-details-marker{display:none}details+details,footer{border-top:1px solid var(--line)}.name{flex:1;min-width:0;overflow-wrap:anywhere}.machine{background:var(--tile);padding:8px;border-radius:11px;color:var(--mut)}.ok{color:var(--teal)}.bad{color:var(--bad)}.right{text-align:right;font-size:13px}.chev{color:var(--mut)}details[open] .chev{transform:rotate(180deg)}
 .detail{padding:12px;background:var(--tile);border-radius:12px;margin:0 0 10px;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
-footer{padding:11px 18px;color:var(--mut);font-size:11px}progress{width:100%;accent-color:#10c6ad;height:8px}
+footer{padding:11px 18px;color:var(--mut);font-size:11px;flex-wrap:wrap}footer a{color:var(--teal);font-size:13px;text-underline-offset:3px;padding:5px 0}progress{width:100%;accent-color:#10c6ad;height:8px}
 .controls{padding:13px 18px 16px;border-top:1px solid var(--line)}.pick{font-weight:650;margin-bottom:10px}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}button,input,select{font:600 13px "Segoe UI",sans-serif;background:var(--tile);border:0;border-radius:11px;color:var(--ink);padding:10px 7px;cursor:pointer;min-width:0;min-height:40px}select,input{flex:1}button:disabled{opacity:.48;cursor:default}#now,#save{background:#087667;color:white}#pending,#schedule,[role=status]:not(:empty){margin-top:10px}#pending{color:var(--teal);overflow-wrap:anywhere}#cancel{color:var(--bad)}@container(max-width:355px){header,section{padding:13px}section{padding-bottom:4px}.stats b{font-size:14px}.stats div{padding:9px}.machine{display:none}h2{font-size:22px}header svg{display:none}.flex,summary{gap:6px}}
 `;
 class HvBackupMonitor extends HTMLElement{
@@ -130,7 +130,7 @@ class HvBackupMonitor extends HTMLElement{
  ${low.length?notice('Мало места · '+low.join(', ')):''}
  <div class="stats"><div><small>Последняя копия</small><b>${fmt(last?.time)}</b><small>${esc(last?.vm||'Нет данных')}</small></div><div><small>Следующий запуск</small><b>${live?fmt(next?.nextUtc):'—'}</b><small>${live?esc(next?.vm||'Нет расписания'):'Нет связи'}</small></div></div>
  <h3>Виртуальные машины · ${vms.length}</h3>${vms.map(row).join('')||'<small>Ожидание списка ВМ</small>'}</section>
- `;this.shadowRoot.querySelector("#stamp").innerHTML=`<footer class="flex apart"><span>HvBackup ${esc(a.version)}</span><span>Данные · ${fmt(a.time,live)}</span></footer>`;
+ `;this.shadowRoot.querySelector("#stamp").innerHTML=`<footer class="flex apart"><span>HvBackup ${esc(a.version)}</span><a href="/hvbackup/guide.pdf" target="_blank" rel="noopener" aria-label="Инструкция по подключению HvBackup к Home Assistant (PDF)">Инструкция</a><span>Данные · ${fmt(a.time,live)}</span></footer>`;
  this.shadowRoot.querySelectorAll('details').forEach((d,i)=>d.ontoggle=()=>{if(d.isConnected)this.expanded[d.open?'add':'delete'](vms[i].vm)});
  }
 }

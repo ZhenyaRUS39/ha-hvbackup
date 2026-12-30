@@ -22,7 +22,12 @@ async def async_setup(hass, config):
                 "/hvbackup/hvbackup-card.js",
                 str(Path(__file__).with_name("hvbackup-card.js")),
                 False,
-            )
+            ),
+            StaticPathConfig(
+                "/hvbackup/guide.pdf",
+                str(Path(__file__).parent / "docs" / "02-HvBackup-Home-Assistant.pdf"),
+                False,
+            ),
         ]
     )
     async_register_platform_entity_service(

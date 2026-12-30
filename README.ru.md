@@ -2,6 +2,15 @@
 
 [English](README.md) · [Программа для Windows](https://github.com/ZhenyaRUS39/HvBackup)
 
+## Инструкции в картинках
+
+| Что хотите сделать | Посмотреть | Скачать для браузера |
+|---|---|---|
+| Установить интеграцию, подключить MQTT и добавить карточку | [PDF](custom_components/hvbackup/docs/02-HvBackup-Home-Assistant.pdf) | [HTML](https://github.com/ZhenyaRUS39/ha-hvbackup/raw/refs/heads/main/docs/02-HvBackup-Home-Assistant.html) |
+| Настроить HvBackup в Windows, создать и восстановить копию | [PDF](https://github.com/ZhenyaRUS39/HvBackup/blob/main/docs/01-HvBackup-Windows.pdf) | [HTML](https://github.com/ZhenyaRUS39/HvBackup/raw/refs/heads/main/docs/01-HvBackup-Windows.html) |
+
+## Подключение
+
 1. Настройте MQTT в Home Assistant версии 2026.6 или новее. В HvBackup включите отправку статусов на тот же брокер. Для каждого сервера задайте отдельный топик, например `hvbackup/HV-01`.
 2. В HACS откройте пользовательские репозитории, добавьте `https://github.com/ZhenyaRUS39/ha-hvbackup` с типом «Интеграция». Скачайте HvBackup и перезапустите Home Assistant. Для ручной установки скопируйте каталог `custom_components/hvbackup` в `custom_components` конфигурации.
 3. Откройте «Настройки → Устройства и службы → Добавить интеграцию → HvBackup». Введите базовый топик без `/status`. В версии 1.25 с включённой поддержкой Home Assistant можно подтвердить автообнаружение. Версия 1.24.1 работает с ручным вводом без данных о свободном месте.
@@ -10,6 +19,12 @@
 ## Карточка
 
 В ресурсах панелей добавьте JavaScript-модуль `/hvbackup/hvbackup-card.js`. Обновите страницу и добавьте карточку вручную.
+
+1. В боковом меню откройте панель, на которой хотите видеть HvBackup. Нажмите карандаш **«Редактирование панели»** вверху справа.
+2. Нажмите **+** внутри нужного раздела или **«Добавить карточку»** внизу справа, в зависимости от типа панели.
+3. Выберите **«Вручную»** внизу списка. Замените содержимое редактора кодом ниже. Проверьте предпросмотр и нажмите **«Сохранить» → «Готово»**.
+
+Эти действия показаны на страницах 5–6 [инструкции](custom_components/hvbackup/docs/02-HvBackup-Home-Assistant.pdf). В версии из этой ветки кнопка **«Инструкция»** внизу карточки открывает PDF прямо из Home Assistant.
 
 ```yaml
 type: custom:hvbackup-monitor
