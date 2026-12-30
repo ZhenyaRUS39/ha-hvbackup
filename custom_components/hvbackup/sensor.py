@@ -4,6 +4,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from .editor import describe_schedule
 from .entity import Entity, register
 from .protocol import capacity, last_copy, progress, timestamp
 
@@ -22,6 +23,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             "disk",
             "nas",
             "result",
+            "active_schedule",
             "schedule_state",
         ],
     )
@@ -30,9 +32,18 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class Sensor(Entity, SensorEntity):
     def __init__(self, hub, vm, key):
         super().__init__(hub, vm, key)
+        if key == "active_schedule":
+            self._attr_icon = "mdi:calendar-clock"
         if key == "schedule_state":
             self._attr_device_class = SensorDeviceClass.ENUM
-            self._attr_options = ["saved", "editing", "changed", "read_only"]
+            self._attr_options = [
+                "saved",
+                "editing",
+                "changed",
+                "read_only",
+                "choose_days",
+                "duplicate_time",
+            ]
             self._attr_icon = "mdi:calendar-check"
         if key in ("last", "next"):
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
@@ -62,6 +73,8 @@ class Sensor(Entity, SensorEntity):
             return (
                 sum(counts) if counts and all(type(n) is int for n in counts) else None
             )
+        if self.key == "active_schedule":
+            return describe_schedule(row, self.coordinator.hass.config.language)
         if self.key == "schedule_state":
             return self.coordinator.draft_state(self.vm)
         if self.key == "result":
@@ -71,7 +84,7 @@ class Sensor(Entity, SensorEntity):
     @property
     def extra_state_attributes(self):
         h = self.coordinator
-        if self.key == "schedule_state":
+        if self.key in ("schedule_state", "active_schedule"):
             return {
                 "host_time_zone": h.data.get("timeZone"),
                 "active": self.row.get("auto"),

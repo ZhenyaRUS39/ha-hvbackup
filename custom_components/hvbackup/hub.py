@@ -13,7 +13,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .editor import fields, options
+from .editor import fields, options, relevant
 from .protocol import (
     DOMAIN,
     command,
@@ -190,18 +190,27 @@ class Hub(DataUpdateCoordinator):
             return "read_only"
         if name not in self.drafts:
             return "saved"
-        original, _ = self.drafts[name]
-        return "editing" if original == fields(self.rows.get(name, {})) else "changed"
+        original, draft = self.drafts[name]
+        if original != fields(self.rows.get(name, {})):
+            return "changed"
+        rule = options(draft)
+        if rule.get("days") == []:
+            return "choose_days"
+        if "second" in rule and rule["time"] == rule["second"]:
+            return "duplicate_time"
+        return "editing"
 
     @callback
     def edit(self, name, key, value):
         self.check(name)
         if self.data.get("rulesEnabled") is not True or not self.rows[name].get("rule"):
             raise HomeAssistantError("Enable MQTT schedule changes in HvBackup")
+        if not relevant(key, self.draft(name)):
+            raise HomeAssistantError("This field is inactive for the selected schedule")
         original = fields(self.rows[name])
         baseline, draft = self.drafts.setdefault(name, (original, original.copy()))
         draft[key] = value
-        if draft == baseline:
+        if options(draft) == options(baseline):
             self.drafts.pop(name)
         self.changed()
 
@@ -218,10 +227,6 @@ class Hub(DataUpdateCoordinator):
             raise HomeAssistantError("Reload the current schedule before editing")
         draft = self.draft(name)
         rule = options(draft)
-        if rule == options(self.drafts[name][0]):
-            raise HomeAssistantError(
-                "Select the frequency matching the fields you changed"
-            )
         await self.send(name, "rule", rule=rule)
         self.discard(name)
 
