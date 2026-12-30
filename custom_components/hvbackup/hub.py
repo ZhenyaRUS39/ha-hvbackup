@@ -159,21 +159,51 @@ class Hub(DataUpdateCoordinator):
             raise HomeAssistantError("Command awaiting confirmation")
 
     async def start(self, name, uid=None):
+        await self.send(name, "start", uid=uid)
+
+    async def send(self, name, action, *, uid=None, job_id=None, speed_limit_mbps=None):
         self.check(name)
+        if action != "start" and self.data.get("controlEnabled") is not True:
+            raise HomeAssistantError("Enable job controls in HvBackup 1.26 or later")
+        active = self.data.get("active") or {}
+        queue = self.data.get("queue", [])
+        if action in ("stop", "dequeue"):
+            jobs = [active] if action == "stop" else queue
+            if not any(
+                isinstance(job, dict)
+                and job.get("vm") == name
+                and job.get("jobId") == job_id
+                and not job.get("stopping")
+                for job in jobs
+            ):
+                raise HomeAssistantError("Job changed. Refresh status")
         uid = uid or uuid.uuid4().hex
-        body = command(name, uid)
+        try:
+            body = command(
+                name, uid, action, job_id=job_id, speed_limit_mbps=speed_limit_mbps
+            )
+        except ValueError as exc:
+            raise HomeAssistantError(str(exc)) from exc
         self.inflight.add(name)
         future = self.waiters[uid] = self.hass.loop.create_future()
         try:
             async with asyncio.timeout(20):
                 await mqtt.async_publish(
-                    self.hass, self.topic + "/command/start", body, qos=1, retain=False
+                    self.hass,
+                    self.topic + "/command/" + action,
+                    body,
+                    qos=1,
+                    retain=False,
                 )
                 reply = await future
             if reply.get("accepted") is not True or reply.get("vm") != name:
                 raise HomeAssistantError(
                     "HvBackup: " + str(reply.get("reason", "invalid acknowledgement"))
                 )
+            if action in ("stop", "dequeue") and reply.get("jobId") != job_id:
+                raise HomeAssistantError("Unexpected job ID in acknowledgement")
+            if action == "speed" and reply.get("speedLimitMBps") != speed_limit_mbps:
+                raise HomeAssistantError("Unexpected speed limit in acknowledgement")
         except TimeoutError as exc:
             raise HomeAssistantError(
                 "No acknowledgement. Check queue before retrying"

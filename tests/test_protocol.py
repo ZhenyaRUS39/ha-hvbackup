@@ -56,3 +56,21 @@ class Protocol(unittest.TestCase):
         )
         self.assertRaises(ValueError, p.command, "\n", "test")
         self.assertEqual(p.decode("{"), {})
+
+    def test_job_control(self):
+        job = "a" * 32
+        for action in ["stop", "dequeue"]:
+            data = json.loads(p.command("vm", "req", action, job_id=job))
+            self.assertEqual(data, {"vm": "vm", "requestId": "req", "jobId": job})
+            for invalid in [None, "wrong", "z" * 32]:
+                self.assertRaises(
+                    ValueError, p.command, "vm", "req", action, job_id=invalid
+                )
+        for n in (0, 50, 100000):
+            body = p.command("vm", "req", "speed", speed_limit_mbps=n)
+            self.assertEqual(json.loads(body)["speedLimitMBps"], n)
+        for n in (-1, True, "7", None, 1.1, 100001):
+            self.assertRaises(
+                ValueError, p.command, "vm", "req", "speed", speed_limit_mbps=n
+            )
+        self.assertRaises(ValueError, p.command, "vm", "req", "delete")

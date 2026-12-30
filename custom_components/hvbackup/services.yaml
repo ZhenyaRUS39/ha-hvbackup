@@ -16,6 +16,20 @@ backup:
             - start
             - schedule
             - cancel
+            - stop
+            - dequeue
+            - speed
+    job_id:
+      selector:
+        text:
+    speed_limit_mbps:
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 1
+          mode: box
+          unit_of_measurement: MB/s
     at:
       selector:
         number:

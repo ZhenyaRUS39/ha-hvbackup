@@ -104,12 +104,25 @@ def fresh(data, now):
     return t is not None and -30 <= now - t < 120
 
 
-def command(name, uid):
+def command(name, uid, action="start", *, job_id=None, speed_limit_mbps=None):
     if not name.strip() or any(ord(c) < 32 for c in name):
         raise ValueError("Invalid VM name")
-    body = json.dumps(
-        {"vm": name, "requestId": uid}, ensure_ascii=False, separators=(",", ":")
-    )
+    data = {"vm": name, "requestId": uid}
+    if action in ("stop", "dequeue"):
+        if (
+            not isinstance(job_id, str)
+            or len(job_id) != 32
+            or any(c not in "0123456789abcdefABCDEF" for c in job_id)
+        ):
+            raise ValueError("Invalid job ID")
+        data["jobId"] = job_id
+    elif action == "speed":
+        if type(speed_limit_mbps) is not int or not 0 <= speed_limit_mbps <= 100000:
+            raise ValueError("Invalid speed limit")
+        data["speedLimitMBps"] = speed_limit_mbps
+    elif action != "start":
+        raise ValueError("Unsupported command")
+    body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     if len(body.encode()) > 1024:
         raise ValueError("MQTT command too long")
     return body

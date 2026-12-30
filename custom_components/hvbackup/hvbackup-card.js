@@ -1,4 +1,4 @@
-// HvBackup 1.24.1 · MQTT
+// HvBackup 1.26 · MQTT
 const tag='hvbackup-monitor';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const list=x=>Array.isArray(x)?x:[];
@@ -18,59 +18,97 @@ h3{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;margin:18px 0 5p
 summary{cursor:pointer;list-style:none;min-height:61px;padding:9px 0}summary::-webkit-details-marker{display:none}details+details,footer{border-top:1px solid var(--line)}.name{flex:1;min-width:0;overflow-wrap:anywhere}.machine{background:var(--tile);padding:8px;border-radius:11px;color:var(--mut)}.ok{color:var(--teal)}.bad{color:var(--bad)}.right{text-align:right;font-size:13px}.chev{color:var(--mut)}details[open] .chev{transform:rotate(180deg)}
 .detail{padding:12px;background:var(--tile);border-radius:12px;margin:0 0 10px;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
 footer{padding:11px 18px;color:var(--mut);font-size:11px;flex-wrap:wrap}footer a{color:var(--teal);font-size:13px;text-underline-offset:3px;padding:5px 0}progress{width:100%;accent-color:#10c6ad;height:8px}
-.controls{padding:13px 18px 16px;border-top:1px solid var(--line)}.pick{font-weight:650;margin-bottom:10px}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}button,input,select{font:600 13px "Segoe UI",sans-serif;background:var(--tile);border:0;border-radius:11px;color:var(--ink);padding:10px 7px;cursor:pointer;min-width:0;min-height:40px}select,input{flex:1}button:disabled{opacity:.48;cursor:default}#now,#save{background:#087667;color:white}#pending,#schedule,[role=status]:not(:empty){margin-top:10px}#pending{color:var(--teal);overflow-wrap:anywhere}#cancel{color:var(--bad)}@container(max-width:355px){header,section{padding:13px}section{padding-bottom:4px}.stats b{font-size:14px}.stats div{padding:9px}.machine{display:none}h2{font-size:22px}header svg{display:none}.flex,summary{gap:6px}}
+.controls{padding:13px 18px 16px;border-top:1px solid var(--line)}
+.pick{font-weight:650;margin-bottom:10px}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button,input,select{font:600 13px "Segoe UI",sans-serif;background:var(--tile);border:0;border-radius:11px;color:var(--ink);padding:10px 7px;cursor:pointer;min-width:0;min-height:40px}
+select,input{flex:1}button:disabled,input:disabled,select:disabled{opacity:.5;cursor:default}#now,#save{background:#087667;color:white}
+#pending,#schedule,[role=status]:not(:empty){margin-top:10px}#pending{color:var(--teal);overflow-wrap:anywhere}#cancel,#stop,#unqueue{color:var(--bad);background:var(--rose)}
+#later,#unqueue{width:100%;margin-top:8px}#speed{max-width:94px;text-align:center;cursor:text}#apply{color:var(--teal)}
+.rate{margin-top:11px;font-size:13px;justify-content:space-between}.rate label{flex:1}.controls small{color:var(--mut);margin-top:5px}.controls [hidden]{display:none}
+@container(max-width:355px){header,section,.controls{padding:13px}section{padding-bottom:4px}.stats b{font-size:14px}.stats div{padding:9px}.machine{display:none}h2{font-size:22px}header svg{display:none}.flex,summary{gap:6px}#speed{max-width:76px}.rate label{font-size:12px}}
 `;
 class HvBackupMonitor extends HTMLElement{
  initControl(){
  const p=this.shadowRoot.querySelector('.controls');
  p.innerHTML=`<div class="flex pick"><label for="vm">Бэкап ВМ</label><select id="vm" aria-label="Выбор ВМ"></select></div>
- <div class="buttons"><button id="now">▷ Запустить сейчас</button><button id="later">Назначить время</button></div>
+ <div class="buttons"><button id="now">▷ Запустить сейчас</button><button id="stop">■ Остановить</button></div>
+ <button id="unqueue" hidden>Убрать из очереди</button>
+ <div class="flex rate"><label for="speed">Лимит, МБ/с</label><input id="speed" type="number" required min="0" max="100000" step="1" inputmode="numeric" placeholder="—"><button id="apply">Применить</button></div>
+ <small id="hint"></small><button id="later">Назначить время</button>
  <div hidden id="schedule"><div class="flex"><input type="time" aria-label="Время запуска" required><button id="save">Назначить</button></div><small>Один раз · местное время устройства</small></div>
  <div id="pending" hidden><div class="flex apart"><b></b><button id="cancel">Отменить</button></div></div><small role="status"></small>`;
  const q=s=>p.querySelector(s);this.q=q;
  const status=s=>q('[role=status]').textContent=s;
  const when=at=>new Date(at*1000).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
- const clock=q('input');
+ const clock=q('#schedule input');
+ q('#vm').onchange=()=>{q('#schedule').hidden=true;status('');this.updateControl()};
+ q('#speed').oninput=()=>{this.edited=true;this.updateControl()};
  q('#later').onclick=()=>{q('#schedule').hidden=!q('#schedule').hidden;if(!clock.value)clock.value=new Date(Date.now()+3600000).toTimeString().slice(0,5)};
  const send=async mode=>{
- if(this.busy)return;
- const vm=q('select').value, id='ha-'+Date.now()+'-'+Math.random().toString(36).slice(2,9);
- let plan=null;
+ if(this.busy||q('#'+mode).disabled)return;
+ const vm=mode==='cancel'?this.plan.vm:q('#vm').value;
+ const action={now:'start',stop:'stop',unqueue:'dequeue',save:'schedule',cancel:'cancel',apply:'speed'}[mode];
+ const data={entity_id:this.selected,vm,action};
+ let question='Запустить внеочередной бэкап '+vm+' сейчас?';
  if(mode==='save'){
- if(!clock.reportValidity())return;
- const [hours,minutes]=clock.value.split(':').map(Number), d=new Date();
- d.setHours(hours,minutes,0,0);if(+d<=Date.now())d.setDate(d.getDate()+1);
- plan={vm,at:+d/1000,id};
-
+   if(!clock.reportValidity())return;
+   const [hours,minutes]=clock.value.split(':').map(Number), d=new Date();
+   d.setHours(hours,minutes,0,0);if(+d<=Date.now())d.setDate(d.getDate()+1);
+   data.at=+d/1000;question='Создать копию '+vm+' один раз '+when(data.at)+'?';
+ }else if(mode==='cancel')question='Отменить разовый запуск для '+vm+'?';
+ else if(mode==='stop'||mode==='unqueue'){
+   data.job_id=(mode==='stop'?this.active:this.queued)?.jobId;
+   if(!data.job_id)return;
+   question=mode==='stop'?'Остановить текущий бэкап '+vm+'?':'Снять задание '+vm+' с очереди?';
+ }else if(mode==='apply'){
+   if(!q('#speed').reportValidity())return;
+   data.speed_limit_mbps=q('#speed').valueAsNumber;
  }
- if(!window.confirm(mode==='cancel'?'Отменить разовый запуск для '+this.plan.vm+'?':mode==='save'?'Создать копию '+vm+' один раз '+when(plan.at)+'?':'Запустить бэкап '+vm+' сейчас по её текущему правилу?'))return;
+ if(mode!=='apply'&&!window.confirm(question))return;
  this.busy=true;this.updateControl();
  try{
- status('Ожидаем подтверждение…');
- await this.h.callService('hvbackup','backup',{entity_id:this.selected,vm:mode==='cancel'?this.plan.vm:vm,action:mode==='now'?'start':plan?'schedule':'cancel',at:plan?.at||0});
- q('#schedule').hidden=true;status(mode==='now'?'Команда принята.':plan?'Разовый запуск сохранён.':'Разовый запуск отменён.');
+   status('Ожидаем подтверждение…');
+   await this.h.callService('hvbackup','backup',data);
+   if(mode==='apply')this.edited=false;
+   q('#schedule').hidden=true;
+   status({now:'Запуск принят.',stop:'Остановка запрошена. Дождитесь завершения.',unqueue:'Задание снято с очереди.',save:'Разовый запуск сохранён.',cancel:'Разовый запуск отменён.',apply:data.speed_limit_mbps?'Лимит сохранён для '+vm+'.':'Лимит снят для '+vm+'.'}[mode]);
  }catch(e){status(e.message||'Проверьте доступ и очередь.')}
  finally{this.busy=false;this.updateControl()}
  };
- for(const k of ['now','save','cancel'])q('#'+k).onclick=()=>send(k);
+ for(const k of ['now','stop','unqueue','apply','save','cancel'])q('#'+k).onclick=()=>send(k);
  this.when=when;this.status=status;
  }
  updateControl(){
  if(!this.q||!this.h)return;
- const q=this.q,st=this.h.states,a=this.entity?.attributes||{},vms=list(a.vms);
- const sel=q('select'),names=vms.map(v=>v.vm);
+ const q=this.q,a=this.entity?.attributes||{},vms=list(a.vms);
+ const sel=q('#vm'),names=vms.map(v=>v.vm);
  if(JSON.stringify(names)!==this.names){
- const old=sel.value;this.names=JSON.stringify(names);sel.replaceChildren(...names.map(s=>new Option(s,s)));
- if(names.includes(old))sel.value=old;
+   const old=sel.value;this.names=JSON.stringify(names);sel.replaceChildren(...names.map(s=>new Option(s,s)));
+   if(names.includes(old))sel.value=old;
  }
+ const vm=sel.value,row=vms.find(v=>v.vm===vm),key=JSON.stringify([this.selected,vm]);
+ if(key!==this.speedKey){this.speedKey=key;this.edited=false;this.status('')}
+ if(!this.edited)q('#speed').value=Number.isInteger(row?.speedLimitMBps)?row.speedLimitMBps:'';
  this.plan=a.plan;
  const pending=!!this.plan?.at;
  q('#pending').hidden=!pending;
  if(pending){q('#pending b').textContent=this.plan.vm+' · '+this.when(this.plan.at);q('#schedule').hidden=true}
- const ready=names.length&&['idle','queued','running'].includes(this.entity?.state)&&Math.abs(Date.now()-Date.parse(a.time))<120000&&a.controls===true;
- q('#now').disabled=!ready||this.busy||!!this.waiting;
- q('#cancel').disabled=this.busy;this.shadowRoot.querySelector('#server').disabled=this.busy;
- q('#save').disabled=q('#later').disabled=!ready||this.busy||pending;
+ const ready=!!row&&['idle','queued','running'].includes(this.entity?.state)&&Math.abs(Date.now()-Date.parse(a.time))<120000&&a.controls===true;
+ const control=ready&&a.job_controls===true;
+ this.active=a.active?.vm===vm?a.active:null;
+ this.queued=list(a.queue).find(j=>j?.vm===vm);
+ const running=this.active||list(a.mcp).some(j=>j?.vm===vm);
+ const busy=!!this.busy;
+ sel.disabled=q('#cancel').disabled=this.shadowRoot.querySelector('#server').disabled=busy;
+ q('#now').disabled=!ready||busy||!!running||!!this.queued;
+ q('#stop').disabled=busy||!control||!this.active?.jobId||!!this.active.stopping;
+ q('#stop').textContent=this.active?.stopping?'Завершение…':'■ Остановить';
+ q('#unqueue').hidden=!this.queued;
+ q('#unqueue').disabled=busy||!control||!this.queued?.jobId;
+ q('#speed').disabled=!control||busy;
+ q('#apply').disabled=!control||busy||!q('#speed').validity.valid||q('#speed').valueAsNumber===row?.speedLimitMBps;
+ q('#hint').textContent=!ready?'Проверьте связь и разрешение команд.':!('controlEnabled' in a)?'Для остановки и лимита нужен HvBackup 1.26.0.':!control?'В MQTT разрешите «Остановка, очередь и скорость».':'0 — без лимита. Настройка сохраняется для выбранной ВМ.';
+ q('#save').disabled=q('#later').disabled=!ready||busy||pending;
  }
  constructor(){super();this.attachShadow({mode:'open'});this.expanded=new Set()}
  static getStubConfig(){return {}}

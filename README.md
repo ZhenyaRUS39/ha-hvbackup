@@ -20,6 +20,12 @@ The card in this branch opens the bundled Home Assistant guide from the **Инс
 3. Open **Settings → Devices & services → Add integration → HvBackup** and enter the base topic without `/status`. Repeat for other hosts. With HvBackup 1.25 and Home Assistant support enabled, confirm discovery instead. Version 1.24.1 supports manual setup without capacity readings.
 4. Commands default to off. Enable them both in HvBackup and in integration options for remote control. Restrict MQTT publish access to the trusted host for status, availability, discovery, events and acknowledgements, and to authorized controllers for commands. Use TLS and per-client credentials. Restrict entity access to trusted users. Disable old duplicate scheduling automations before migration.
 
+## Backup controls in 1.1.0
+
+Choose a VM to start an extra backup, schedule a one-shot run, stop an active job or remove a queued job. Stopping and queue removal target the job ID shown in the last status. Set a per-VM transfer limit in MB/s (0 disables throttling). Changes persist and also apply to transfers in progress. Hyper-V's native export stage cannot be throttled.
+
+Use HvBackup 1.26.0 or newer and enable **Остановка, очередь и скорость** in its MQTT settings for the new commands. Allow the integration to publish to `command/stop`, `command/dequeue` and `command/speed` under the base topic. Older hosts still support immediate and timed backups. Refresh the dashboard after updating the integration and restarting Home Assistant.
+
 ## Optional dashboard
 
 Add a JavaScript module resource `/hvbackup/hvbackup-card.js` in dashboard resources, refresh the browser and add a manual card. The card uses Russian labels. Omit entity for a server selector.

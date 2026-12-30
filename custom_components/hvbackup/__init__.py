@@ -39,9 +39,11 @@ async def async_setup(hass, config):
         schema={
             vol.Required("vm"): str,
             vol.Optional("action", default="start"): vol.In(
-                ["start", "schedule", "cancel"]
+                ["start", "schedule", "cancel", "stop", "dequeue", "speed"]
             ),
             vol.Optional("at"): vol.Coerce(int),
+            vol.Optional("job_id"): str,
+            vol.Optional("speed_limit_mbps"): vol.All(int, vol.Range(min=0, max=100000)),
         },
     )
     return True

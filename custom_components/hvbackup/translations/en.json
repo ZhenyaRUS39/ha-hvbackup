@@ -91,6 +91,12 @@
         },
         "at": {
           "name": "Unix time (seconds)"
+        },
+        "job_id": {
+          "name": "Job ID for stop or dequeue"
+        },
+        "speed_limit_mbps": {
+          "name": "VM speed limit in MB/s (0 for unlimited)"
         }
       }
     }

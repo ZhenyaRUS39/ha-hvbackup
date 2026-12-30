@@ -62,15 +62,22 @@ class Sensor(Entity, SensorEntity):
                 "hvbackup_topic": h.topic,
                 "plan": h.plan,
                 "controls": h.controls,
+                "job_controls": h.controls and h.data.get("controlEnabled") is True,
             }
         return None
 
-    async def async_backup(self, vm, action="start", at=None):
+    async def async_backup(
+        self, vm, action="start", at=None, job_id=None, speed_limit_mbps=None
+    ):
         if self.key != "status":
             raise HomeAssistantError("Select the HvBackup server status sensor")
         if action == "start":
             await self.coordinator.start(vm)
-        elif action == "cancel" or at:
+        elif action in ("stop", "dequeue", "speed"):
+            await self.coordinator.send(
+                vm, action, job_id=job_id, speed_limit_mbps=speed_limit_mbps
+            )
+        elif action == "cancel" or (action == "schedule" and at):
             await self.coordinator.schedule(vm, 0 if action == "cancel" else at)
         else:
             raise HomeAssistantError("Missing schedule time")
