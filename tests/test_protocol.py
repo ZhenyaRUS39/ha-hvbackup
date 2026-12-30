@@ -1,12 +1,15 @@
+import importlib.util
 import json
-import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[1] / "custom_components/hvbackup")
+# Load just the wire format. A sys.path entry here would shadow stdlib datetime and select.
+spec = importlib.util.spec_from_file_location(
+    "hvbackup_protocol",
+    Path(__file__).resolve().parents[1] / "custom_components/hvbackup/protocol.py",
 )
-import protocol as p
+p = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(p)
 
 
 class Protocol(unittest.TestCase):
