@@ -8,6 +8,7 @@ from datetime import time as clock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
@@ -179,6 +180,61 @@ async def run():
     save = button.Start(h, "VM", "save")
     reset = button.Start(h, "VM", "reset")
     state = sensor.Sensor(h, "VM", "schedule_state")
+    active = sensor.Sensor(h, "VM", "active_schedule")
+    from custom_components.hvbackup.editor import describe_schedule
+
+    assert describe_schedule(row, "ru") == "Ежедневно · 01:55"
+    assert (
+        describe_schedule(
+            {"auto": True, "rule": {"mode": "weekly", "days": "5", "time": "03:00"}},
+            "ru",
+        )
+        == "По дням недели · Пт в 03:00"
+    )
+    assert (
+        describe_schedule(
+            {
+                "auto": True,
+                "rule": {
+                    "mode": "weekly",
+                    "days": "0,1",
+                    "time": "03:00",
+                    "second": "14:00",
+                },
+            },
+            "en",
+        )
+        == "Weekly · Mon, Sun at 03:00 and 14:00"
+    )
+    assert (
+        describe_schedule(
+            {"auto": True, "rule": {"mode": "interval", "minutes": 60}}, "ru"
+        )
+        == "Интервал · 60 мин"
+    )
+    assert (
+        describe_schedule(
+            {"auto": False, "rule": {"mode": "interval", "minutes": 60}}, "ru"
+        )
+        == "Автокопирование выключено"
+    )
+    assert describe_schedule({"auto": True}, "ru") is None
+    amount = number.Amount(h, "VM", "minutes")
+    assert all(
+        x.entity_category == EntityCategory.CONFIG
+        for x in (mode, save, reset, monday, amount, first, twice, second)
+    )
+    assert start.entity_category is None and active.entity_category is None
+    assert not amount.available and not monday.available and not second.available
+    try:
+        await amount.async_set_native_value(15)
+    except HomeAssistantError:
+        pass
+    else:
+        raise AssertionError("Inactive interval accepted")
+    assert not h.drafts
+    saved_text = active.native_value
+    assert "01:55" in saved_text
     assert (
         mode.available
         and mode.current_option == "daily"
@@ -190,23 +246,53 @@ async def run():
         and first.native_value == clock(1, 55)
     )
     with patch.object(hub.mqtt, "async_publish", side_effect=rule_or_refresh) as pub:
+        await twice.async_turn_on()
+        await second.async_set_value(clock(11, 11))
+        await twice.async_turn_off()
+        assert not second.available and not save.available and not h.drafts
+        await mode.async_select_option("off")
+        assert not (
+            amount.available
+            or first.available
+            or twice.available
+            or second.available
+            or monday.available
+        )
+        await reset.async_press()
         await mode.async_select_option("weekly")
+        assert not save.available and state.native_value == "choose_days"
         await monday.async_turn_on()
         await saturday.async_turn_on()
         await twice.async_turn_on()
+        assert second.available and monday.available and not amount.available
+        await second.async_set_value(clock(1, 55))
+        assert not save.available and state.native_value == "duplicate_time"
         await second.async_set_value(clock(16, 42))
         await first.async_set_value(clock(2, 0))
         assert second.native_value == clock(16, 42) and twice.is_on
         await twice.async_turn_off()
+        assert not second.available
+        try:
+            await second.async_set_value(clock(10, 20))
+        except HomeAssistantError:
+            pass
+        else:
+            raise AssertionError("Inactive second time accepted")
         assert save.available and reset.available and "Extra" not in h.drafts
-        assert state.native_value == "editing"
+        assert state.native_value == "editing" and active.native_value == saved_text
         pub.assert_not_awaited()
         await save.async_press()
         assert pub.await_count == 1 and not h.drafts
         await mode.async_select_option("interval")
-        amount = number.Amount(h, "VM", "minutes")
+        assert (
+            amount.available
+            and not first.available
+            and not twice.available
+            and not monday.available
+        )
         await amount.async_set_native_value(90)
-        assert amount.native_value == 90
+        assert amount.native_value == 90 and active.native_value == saved_text
+        assert pub.await_count == 1
         row["rule"]["time"] = "05:55"
         assert state.native_value == "changed" and not save.available
         await reset.async_press()

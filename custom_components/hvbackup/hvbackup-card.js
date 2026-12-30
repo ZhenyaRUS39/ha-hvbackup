@@ -5,11 +5,15 @@ const list=x=>Array.isArray(x)?x:[];
 const states={idle:'Ожидание',running:'Копирование',queued:'В очереди',loading:'Обновление',restoring:'Восстановление',error:'Ошибка хоста'};
 const week=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
 function describeRule(v){
- if(!v.auto||v.rule?.mode==='off')return 'Автокопирование выключено';
- const r=v.rule;if(!r)return 'Включено';
- if(r.mode==='interval')return 'Каждые '+r.minutes+' мин.';
- const days=r.mode==='weekly'?String(r.days||'').split(',').map(day=>week[Number(day)]).join(', '):'Ежедневно';
- return days+' · '+[r.time,r.second].filter(Boolean).join(' и ');
+ if(v.auto===false||v.rule?.mode==='off')return 'Автокопирование выключено';
+ const r=v.rule;
+ if(!v.auto||!r?.mode)return 'Режим неизвестен';
+ if(r.mode==='interval')return 'Интервал · '+r.minutes+' мин';
+ const times=[r.time,r.second].filter(Boolean).join(' и ');
+ if(r.mode==='daily')return 'Ежедневно · '+times;
+ const days=String(r.days??'').split(',');
+ const chosen=[1,2,3,4,5,6,0].filter(d=>days.includes(String(d))).map(d=>week[d]).join(', ');
+ return r.mode==='weekly'&&chosen?'По дням недели · '+chosen+' в '+times:'Режим неизвестен';
 }
 const paths={disk:'Диск',nas:'NAS',ftp:'FTP'};
 const css=`
@@ -56,7 +60,9 @@ select,input{flex:1}button:disabled,input:disabled,select:disabled{opacity:.5;cu
 #week input:checked+span,#rule{background:#087667;color:#fff}
 #week input:focus-visible+span{outline:2px solid var(--teal);outline-offset:1px}
 #fields:disabled #week{opacity:.55}
-#nextRun,[role=status]{color:var(--teal)}
+#nextRun,[role=status],.controls #activeRule,.rule-line{color:var(--teal)}
+.rule-line,.controls #activeRule{font-weight:650;line-height:1.5;overflow-wrap:anywhere}
+.controls #intervalHelp{padding:6px 9px;background:var(--tile);border-radius:8px}
 .controls input,.controls select{max-width:100%}
 #schedule input{box-sizing:border-box;display:block}
 :host(.night) input{color-scheme:dark}
@@ -73,6 +79,7 @@ class HvBackupMonitor extends HTMLElement{
  <small id="hint"></small>
  <div class="recurring">
  <div class="flex apart"><b>Расписание ВМ</b><button id="reset" hidden>Сбросить</button></div>
+ <small id="activeRule"></small>
  <small id="ruleHint"></small>
  <fieldset id="fields">
  <select id="mode" aria-label="Периодичность">
@@ -83,6 +90,7 @@ class HvBackupMonitor extends HTMLElement{
  </select>
  <div id="week" role="group" aria-label="Дни недели">${[1,2,3,4,5,6,0].map(d=>'<label><input type="checkbox" value="'+d+'"><span>'+week[d]+'</span></label>').join('')}</div>
  <label id="interval" class="flex">Каждые <input type="number" min="1" max="43200" required step="1" inputmode="numeric" aria-label="Интервал в минутах"> мин.</label>
+ <small id="intervalHelp">После сохранения интервал заменит график по дням и часам. 60 минут — один запуск в час.</small>
  <div id="times">
  <div class="flex apart"><label for="first">Время запуска</label><input id="first" type="time" step="60" required></div>
  <div class="flex apart"><label class="flex" for="twice"><input type="checkbox" id="twice">Второй запуск</label><input id="second" aria-label="Второе время" type="time" step="60" required></div>
@@ -177,16 +185,29 @@ class HvBackupMonitor extends HTMLElement{
    q('#interval input').value=r.minutes??60;
  }
  const kind=q('#mode').value,conflict=this.ruleEdited&&this.ruleSource!==source;
- q('#week').hidden=kind!=='weekly';q('#interval').hidden=kind!=='interval';
+ q('#week').hidden=kind!=='weekly';q('#interval').hidden=q('#intervalHelp').hidden=kind!=='interval';
+ q('#activeRule').textContent=row?(ready?'Действует · ':'Последние данные · ')+describeRule(row):'';
  q('#times').hidden=!['daily','weekly'].includes(kind);
- q('#second').hidden=!q('#twice').checked;
+ q('#first').disabled=q('#twice').disabled=q('#times').hidden;
+ q('#second').hidden=q('#second').disabled=q('#times').hidden||!q('#twice').checked;
+ q('#interval input').disabled=q('#interval').hidden;
+ const weekdays=[...q('#week').querySelectorAll('input')];
+ for(const i of weekdays)i.disabled=q('#week').hidden;
+ const days=weekdays.filter(i=>i.checked).map(i=>i.value);
+ const missing=kind==='weekly'&&!days.length;
+ const sameTime=!q('#second').disabled&&q('#first').value===q('#second').value;
+ const changed=kind!==(row?.auto?r.mode:'off')||
+   (kind==='interval'&&q('#interval input').valueAsNumber!==r.minutes)||
+   (!q('#times').hidden&&(q('#first').value!==r.time||(q('#twice').checked?q('#second').value:'')!==(r.second||'')))||
+   (kind==='weekly'&&days.sort().join(',')!==String(r.days??'').split(',').sort().join(','));
  q('#reset').hidden=!this.ruleEdited;q('#reset').disabled=busy;
  q('#ruleHint').textContent=!('rulesEnabled' in a)?'Для расписаний и обновления списка нужен HvBackup 1.27.0.':
  !a.rulesEnabled?'В HvBackup → MQTT разрешите менять расписания ВМ.':
  !ready?'Проверьте связь, разрешения и выбор ВМ.':conflict?'График изменён на сервере. Нажмите «Сбросить» для загрузки.':
+ missing?'Выберите хотя бы один день недели.':sameTime?'Укажите два разных времени.':
  'Время сервера Hyper-V'+(a.timeZone?' · '+a.timeZone:'');
  q('#fields').disabled=busy||!ready||!a.rulesEnabled||!row?.rule;
- q('#rule').disabled=!this.ruleEdited||conflict||q('#fields').disabled;
+ q('#rule').disabled=!this.ruleEdited||!changed||missing||sameTime||conflict||q('#fields').disabled;
  q('#nextRun').textContent=ready&&row?.auto&&row.nextUtc?'Ближайший запуск · '+new Date(row.nextUtc).toLocaleString('ru-RU',{timeZone:this.zone,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' (время HA)':'';
  }
  updateControl(){
@@ -263,9 +284,9 @@ class HvBackupMonitor extends HTMLElement{
  const due=!live?'Нет свежих данных':!v.auto||v.rule?.mode==='off'?'Автокопирование выключено':!hours?'Контроль срока выключен':!latest?(Date.parse(v.nextUtc)<Date.now()?'Срок пропущен':'Нет данных о копии'):Date.now()-latest>hours*3600000?'Копия старше '+hours+' ч':'Копия в пределах '+hours+' ч';
  return `<details ${this.expanded.has(v.vm)?'open':''}><summary>
  <svg class="machine ${v.power==='Running'?'ok':''}" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8m-4-3v3M5 14h14"/></svg>
- <div class="name"><b>${esc(v.vm)}</b><small>${v.power==='Running'?'Работает':v.power==='Off'?'Выключена':esc(v.power)} · ${v.auto?'Авто':'Вручную'}</small></div>
+ <div class="name"><b>${esc(v.vm)}</b><small>${v.power==='Running'?'Работает':v.power==='Off'?'Выключена':esc(v.power)}</small><small class="rule-line">${esc(describeRule(v))}</small></div>
  <div class="right"><b class="${failed(v)?'bad':v.lastResult==='ok'?'ok':''}">${failed(v)?'Ошибка':v.lastResult==='ok'?'Успешно':v.lastResult?esc(v.lastResult):count?'Есть копии':'Нет данных'}</b><small>${ds.length?'Копий · '+count:'Нет хранилищ'}</small></div><span class="chev">⌄</span></summary>
- <div class="detail">Последний запуск · ${fmt(v.lastStartUtc)}<br>Расписание · ${esc(describeRule(v))}${v.auto&&v.nextUtc?'<br>Ближайший запуск · '+fmt(v.nextUtc):''}${one?'<br>Разовый запуск · '+fmt(one.at*1000):''}<br>Срок копии · ${esc(due)}
+ <div class="detail">Последний запуск · ${fmt(v.lastStartUtc)}${v.auto&&v.nextUtc?'<br>Ближайший запуск · '+fmt(v.nextUtc):''}${one?'<br>Разовый запуск · '+fmt(one.at*1000):''}<br>Срок копии · ${esc(due)}
  ${ds.map(d=>'<br>'+esc(paths[d.kind]||d.kind)+' · свободно '+(live&&Number.isFinite(d.freeBytes)?(d.freeBytes/1073741824).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ГиБ':'нет данных')+' · '+esc(d.count??'—')+' шт. · '+(d.failed?'ошибка доступа':fmt(d.lastUtc))).join('')}</div></details>`};
  if(!this.q){this.shadowRoot.innerHTML=`<style>${css}</style><ha-card><div id="overview"></div>
  <details class="manage"><summary>Управление бэкапом<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></summary>

@@ -1,5 +1,6 @@
 """Server and VM devices."""
 
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -14,6 +15,16 @@ class Entity(CoordinatorEntity):
         super().__init__(hub)
         self.vm = vm
         self.key = self._attr_translation_key = key
+        if key in (
+            "mode",
+            "minutes",
+            "time",
+            "second",
+            "twice",
+            "save",
+            "reset",
+        ) or key.startswith("day_"):
+            self._attr_entity_category = EntityCategory.CONFIG
         host = (DOMAIN, hub.entry.entry_id)
         uid = host[1] + (":" + vm if vm else "")
         self._attr_unique_id = uid + ":" + key

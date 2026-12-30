@@ -73,13 +73,18 @@
         }
       },
       "schedule_state": {
-        "name": "Schedule",
+        "name": "Schedule edits",
         "state": {
           "saved": "Saved in HvBackup",
           "editing": "Unsaved changes",
           "changed": "Host rule changed. Discard edits",
-          "read_only": "Read-only"
+          "read_only": "Read-only",
+          "choose_days": "Select at least one weekday",
+          "duplicate_time": "Choose two different times"
         }
+      },
+      "active_schedule": {
+        "name": "Active schedule"
       }
     },
     "button": {
@@ -90,10 +95,10 @@
         "name": "Refresh VM list"
       },
       "save": {
-        "name": "Save schedule"
+        "name": "5 · Save schedule"
       },
       "reset": {
-        "name": "Discard schedule edits"
+        "name": "6 · Discard edits"
       },
       "dequeue": {
         "name": "Remove from queue"
@@ -136,12 +141,12 @@
         "name": "Speed limit (0 for unlimited)"
       },
       "minutes": {
-        "name": "Backup interval"
+        "name": "2 · Interval"
       }
     },
     "select": {
       "mode": {
-        "name": "Frequency",
+        "name": "1 · Frequency",
         "state": {
           "off": "Automatic backups off",
           "daily": "Daily",
@@ -152,10 +157,10 @@
     },
     "time": {
       "time": {
-        "name": "Time 1 · host time"
+        "name": "3.1 · First backup time"
       },
       "second": {
-        "name": "Time 2 · host time"
+        "name": "3.3 · Second backup time"
       }
     },
     "datetime": {
@@ -165,28 +170,28 @@
     },
     "switch": {
       "twice": {
-        "name": "Second run per day"
+        "name": "3.2 · Enable second backup"
       },
       "day_1": {
-        "name": "Day 1 · Monday"
+        "name": "4.1 · Monday"
       },
       "day_2": {
-        "name": "Day 2 · Tuesday"
+        "name": "4.2 · Tuesday"
       },
       "day_3": {
-        "name": "Day 3 · Wednesday"
+        "name": "4.3 · Wednesday"
       },
       "day_4": {
-        "name": "Day 4 · Thursday"
+        "name": "4.4 · Thursday"
       },
       "day_5": {
-        "name": "Day 5 · Friday"
+        "name": "4.5 · Friday"
       },
       "day_6": {
-        "name": "Day 6 · Saturday"
+        "name": "4.6 · Saturday"
       },
       "day_0": {
-        "name": "Day 7 · Sunday"
+        "name": "4.7 · Sunday"
       }
     }
   },
