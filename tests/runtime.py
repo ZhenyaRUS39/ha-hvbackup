@@ -14,7 +14,12 @@ from custom_components.hvbackup import binary_sensor, button, config_flow, hub, 
 
 async def run():
     hass = HomeAssistant("/tmp")
-    entry = SimpleNamespace(entry_id="demo", data={"topic": "lab/HV"}, options={})
+    entry = SimpleNamespace(
+        entry_id="demo",
+        data={"topic": "lab/HV"},
+        options={},
+        async_on_unload=lambda cb: None,
+    )
     h = hub.Hub(hass, entry)
     h.connected = True
     row = {

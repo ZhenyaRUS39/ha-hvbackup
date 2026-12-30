@@ -83,7 +83,7 @@ class HvBackupMonitor extends HTMLElement{
  const hosts=Object.keys(h.states).filter(k=>k.startsWith('sensor.')&&h.states[k].attributes.hvbackup_topic).sort();
  const changed=JSON.stringify(hosts)!==JSON.stringify(this.hosts);
  this.hosts=hosts;
- this.selected=this.cfg?.entity||this.selected||hosts[0];
+ this.selected=this.cfg?.entity||(hosts.includes(this.selected)?this.selected:hosts[0]);
  const e=h.states[this.selected];const dark=h.themes?.darkMode;const zone=h.config?.time_zone;if(!changed&&this.entity===e&&this.dark===dark&&this.zone===zone){this.updateControl();return;}this.entity=e;this.dark=dark;this.zone=zone;this.render()}
  render(){
  if(!this.cfg)return;
@@ -109,7 +109,7 @@ class HvBackupMonitor extends HTMLElement{
  <div class="name"><b>${esc(v.vm)}</b><small>${v.power==='Running'?'Работает':v.power==='Off'?'Выключена':esc(v.power)} · ${v.auto?'Авто':'Вручную'}</small></div>
  <div class="right"><b class="${failed(v)?'bad':v.lastResult==='ok'?'ok':''}">${failed(v)?'Ошибка':v.lastResult==='ok'?'Успешно':v.lastResult?esc(v.lastResult):count?'Есть копии':'Нет данных'}</b><small>${ds.length?'Копий · '+count:'Нет хранилищ'}</small></div><span class="chev">⌄</span></summary>
  <div class="detail">Последний запуск · ${fmt(v.lastStartUtc)}<br>Расписание · ${v.auto?fmt(v.nextUtc):'выключено'}
- ${ds.map(d=>'<br>'+esc(paths[d.kind]||d.kind)+' · свободно '+(live&&Number.isFinite(d.freeBytes)?(d.freeBytes/1073741824).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ГиБ':'нет данных')+' · '+esc(d.count)+' шт. · '+(d.failed?'ошибка доступа':fmt(d.lastUtc))).join('')}</div></details>`};
+ ${ds.map(d=>'<br>'+esc(paths[d.kind]||d.kind)+' · свободно '+(live&&Number.isFinite(d.freeBytes)?(d.freeBytes/1073741824).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ГиБ':'нет данных')+' · '+esc(d.count??'—')+' шт. · '+(d.failed?'ошибка доступа':fmt(d.lastUtc))).join('')}</div></details>`};
  if(!this.q){this.shadowRoot.innerHTML=`<style>${css}</style><ha-card><select id="server" aria-label="Сервер"></select><div id="overview"></div><div class="controls"></div><div id="stamp"></div></ha-card>`;this.initControl()}
  const picker=this.shadowRoot.querySelector('#server');
  picker.hidden=!!this.cfg.entity||!this.hosts?.length;
@@ -125,7 +125,7 @@ class HvBackupMonitor extends HTMLElement{
  <div class="flex hero"><svg width="47" height="50" viewBox="0 0 48 52" fill="none" stroke="#82eed2" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M24 3 44 11V23Q44 39 24 49Q4 39 4 23V11Z" fill="#71dfce1a"/><path d="m14 25 7 7 13-15"/></svg>
  <div class="name"><h2>HvBackup · ${esc(a.host||'Hyper-V')}</h2><small>${live?esc(states[e.state]||e.state)+' · В очереди '+list(a.queue).length:'Резервное копирование Hyper-V'}</small></div><span class="pill ${live?'':'off'}">${status}</span></div>
  ${live&&active?`<div style="margin-top:12px">${esc(active.vm)} · ${pct==null?'В работе':esc(pct)+'%'}<progress max="100" ${Number.isFinite(pct)?'value="'+pct+'"':''}></progress></div>`:''}</header>
- <section>${!e?notice('Подключите датчик '+this.cfg.entity):!live?notice('Нет свежих данных. Показан последний снимок.'):''}
+ <section>${!e?notice('Выберите датчик статуса сервера HvBackup'):!live?notice('Нет свежих данных. Показан последний снимок.'):''}
  ${errors.length?notice('Ошибка копирования или хранилища · '+errors.join(', '),true):''}
  ${low.length?notice('Мало места · '+low.join(', ')):''}
  <div class="stats"><div><small>Последняя копия</small><b>${fmt(last?.time)}</b><small>${esc(last?.vm||'Нет данных')}</small></div><div><small>Следующий запуск</small><b>${live?fmt(next?.nextUtc):'—'}</b><small>${live?esc(next?.vm||'Нет расписания'):'Нет связи'}</small></div></div>

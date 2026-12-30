@@ -15,3 +15,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
+  release:
+    needs: [integration, hassfest]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish initial integration release once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release create v1.0.0 --target "$GITHUB_SHA" --title "HvBackup for Home Assistant 1.0.0" --notes "MQTT monitoring, per-VM backup controls, disk and SMB free space, one-shot scheduling and dashboard card. See README for HACS setup."
+          fi
