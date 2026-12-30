@@ -26,6 +26,12 @@ Choose a VM to start an extra backup, schedule a one-shot run, stop an active jo
 
 Use HvBackup 1.26.0 or newer and enable **Остановка, очередь и скорость** in its MQTT settings for the new commands. Allow the integration to publish to `command/stop`, `command/dequeue` and `command/speed` under the base topic. Older hosts still support immediate and timed backups. Refresh the dashboard after updating the integration and restarting Home Assistant.
 
+## Per-VM schedules (1.2.0)
+
+Install [HvBackup 1.27.0](https://github.com/ZhenyaRUS39/HvBackup/releases/tag/v1.27.0). Enable publishing, MQTT starts and the separate **Разрешить менять расписания ВМ по MQTT** option. Enable commands in the integration. Allow the trusted client to publish to `command/rule` and `command/refresh` under the base topic.
+
+In the card expand **Управление бэкапом**, refresh the Hyper-V inventory, select a VM and save its schedule. Recurring jobs run on Windows independently of HA. To refresh from an automation, target the server status sensor with `hvbackup.refresh_vms`. To save, use `hvbackup.set_schedule` with `vm` and `mode`: `off` (disables automatic backups including startup), `interval` (minutes 1–43200), `daily` or `weekly` (time and optional second in HH:MM host time, plus days for weekly, Monday 1 through Sunday 0).
+
 ## Optional dashboard
 
 Add a JavaScript module resource `/hvbackup/hvbackup-card.js` in dashboard resources, refresh the browser and add a manual card. The card uses Russian labels. Omit entity for a server selector.
@@ -37,4 +43,4 @@ type: custom:hvbackup-monitor
 
 Expand a VM to see free space per destination. Windows reports available bytes for the backup account on the SMB folder, subject to server quota reporting. Unknown capacity (including FTP) stays unknown. The low space flag includes temporary export storage and a 10% margin. Alerts also cover offline hosts (120 seconds), errors and overdue automated backups (default 48 hours).
 
-The card starts now or chooses the next occurrence of a browser-local time. One pending run per server survives restart. HA must be running and the server online. A run missed by 90 seconds or more is skipped. The action `hvbackup.backup` targets the server status sensor and accepts `vm`, `action` (start, schedule, cancel) and `at` (Unix seconds for schedule). Acceptance confirms queueing only. Check the queue before retrying on timeout.
+Choose a browser-local date and time within a year for one-off runs. Each VM can have one pending run, which survives restart and can be moved or cancelled. HA must be running and the server online. A run missed by 90 seconds or more is skipped. The action `hvbackup.backup` targets the server status sensor and accepts `vm`, `action` (start, schedule, cancel) and `at` (Unix seconds for schedule). Acceptance confirms queueing only. Check the queue before retrying on timeout.

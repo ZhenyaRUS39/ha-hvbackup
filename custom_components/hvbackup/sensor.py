@@ -61,10 +61,22 @@ class Sensor(Entity, SensorEntity):
                 **h.data,
                 "hvbackup_topic": h.topic,
                 "plan": h.plan,
+                "plans": list(h.plans.values()),
+                "overdue_hours": h.entry.options.get("hours", 48),
                 "controls": h.controls,
                 "job_controls": h.controls and h.data.get("controlEnabled") is True,
             }
         return None
+
+    async def async_refresh_vms(self):
+        if self.key != "status":
+            raise HomeAssistantError("Select the HvBackup server status sensor")
+        await self.coordinator.send(None, "refresh")
+
+    async def async_set_schedule(self, vm, mode, **options):
+        if self.key != "status":
+            raise HomeAssistantError("Select the HvBackup server status sensor")
+        await self.coordinator.send(vm, "rule", rule={"mode": mode, **options})
 
     async def async_backup(
         self, vm, action="start", at=None, job_id=None, speed_limit_mbps=None

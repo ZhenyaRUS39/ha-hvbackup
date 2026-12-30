@@ -1,4 +1,4 @@
-"""One subscription group and one persisted one-shot timer per server."""
+"""One subscription group and persistent one-shot timers per VM."""
 
 import asyncio
 import logging
@@ -37,10 +37,16 @@ class Hub(DataUpdateCoordinator):
         self.started = time.time()
         self.warnings = set()
         self.waiters = {}
-        self.plan = None
+        self.plans = {}
+        self.refreshing = {}
         self.store = Store(hass, 1, DOMAIN + "." + entry.entry_id)
         self.lock = asyncio.Lock()
         self.inflight = set()
+
+    @property
+    def plan(self):
+        # Keep the next plan available for cards from versions before 1.2.
+        return min(self.plans.values(), key=lambda plan: plan["at"], default=None)
 
     @property
     def live(self):
@@ -54,7 +60,8 @@ class Hub(DataUpdateCoordinator):
         )
 
     async def connect(self):
-        self.plan = await self.store.async_load()
+        saved = await self.store.async_load() or {}
+        self.plans = {saved["vm"]: saved} if "vm" in saved else saved.get("plans", {})
         for suffix in ["status", "availability", "ack", "events"]:
             unsub = await mqtt.async_subscribe(
                 self.hass, self.topic + "/" + suffix, self.receive, qos=1
@@ -67,7 +74,7 @@ class Hub(DataUpdateCoordinator):
 
     @callback
     def close(self):
-        for waiter in self.waiters.values():
+        for waiter in (*self.waiters.values(), *self.refreshing.values()):
             if not waiter.done():
                 waiter.cancel()
         for key in self.warnings:
@@ -102,6 +109,16 @@ class Hub(DataUpdateCoordinator):
                 return
             self.rows = {v["vm"]: v for v in obj["vms"]}
             self.data = obj
+            rid = obj.get("refreshId")
+            if (
+                isinstance(rid, str)
+                and not getattr(msg, "retain", False)
+                and (done := self.refreshing.get(rid))
+                and not done.done()
+            ):
+                done.set_result(
+                    not obj.get("refreshFailed") and obj["state"] != "error"
+                )
         self.changed()
 
     @callback
@@ -161,9 +178,30 @@ class Hub(DataUpdateCoordinator):
     async def start(self, name, uid=None):
         await self.send(name, "start", uid=uid)
 
-    async def send(self, name, action, *, uid=None, job_id=None, speed_limit_mbps=None):
-        self.check(name)
-        if action != "start" and self.data.get("controlEnabled") is not True:
+    async def send(
+        self, name, action, *, uid=None, job_id=None, speed_limit_mbps=None, rule=None
+    ):
+        if action == "refresh":
+            if (
+                name is not None
+                or not self.controls
+                or not self.live
+                or self.data.get("refreshEnabled") is not True
+                or self.refreshing
+            ):
+                raise HomeAssistantError(
+                    "Check HvBackup 1.27, MQTT permissions and active refresh"
+                )
+        else:
+            self.check(name)
+        if action == "rule" and self.data.get("rulesEnabled") is not True:
+            raise HomeAssistantError(
+                "Enable MQTT schedule changes in HvBackup 1.27 or later"
+            )
+        if (
+            action in ("stop", "dequeue", "speed")
+            and self.data.get("controlEnabled") is not True
+        ):
             raise HomeAssistantError("Enable job controls in HvBackup 1.26 or later")
         active = self.data.get("active") or {}
         queue = self.data.get("queue", [])
@@ -180,12 +218,19 @@ class Hub(DataUpdateCoordinator):
         uid = uid or uuid.uuid4().hex
         try:
             body = command(
-                name, uid, action, job_id=job_id, speed_limit_mbps=speed_limit_mbps
+                name,
+                uid,
+                action,
+                job_id=job_id,
+                speed_limit_mbps=speed_limit_mbps,
+                rule=rule,
             )
         except ValueError as exc:
             raise HomeAssistantError(str(exc)) from exc
         self.inflight.add(name)
         future = self.waiters[uid] = self.hass.loop.create_future()
+        if action == "refresh":
+            finished = self.refreshing[uid] = self.hass.loop.create_future()
         try:
             async with asyncio.timeout(20):
                 await mqtt.async_publish(
@@ -200,47 +245,69 @@ class Hub(DataUpdateCoordinator):
                 raise HomeAssistantError(
                     "HvBackup: " + str(reply.get("reason", "invalid acknowledgement"))
                 )
+            if action in ("refresh", "rule") and reply.get("action") != action:
+                raise HomeAssistantError("Unexpected action in acknowledgement")
+            if action == "refresh":
+                async with asyncio.timeout(90):
+                    if not await finished:
+                        raise HomeAssistantError(
+                            "Hyper-V did not return the virtual machine list"
+                        )
+            if action == "rule" and reply.get("rule") != decode(body)["rule"]:
+                raise HomeAssistantError("Unexpected schedule in acknowledgement")
             if action in ("stop", "dequeue") and reply.get("jobId") != job_id:
                 raise HomeAssistantError("Unexpected job ID in acknowledgement")
             if action == "speed" and reply.get("speedLimitMBps") != speed_limit_mbps:
                 raise HomeAssistantError("Unexpected speed limit in acknowledgement")
         except TimeoutError as exc:
             raise HomeAssistantError(
-                "No acknowledgement. Check queue before retrying"
+                "No confirmation from HvBackup. Check status before retrying"
             ) from exc
         finally:
             self.inflight.discard(name)
             self.waiters.pop(uid, None)
+            self.refreshing.pop(uid, None)
+
+    async def save_plans(self, plans):
+        if plans:
+            await self.store.async_save({"plans": plans})
+        else:
+            await self.store.async_remove()
+        self.plans = plans
+        self.changed()
 
     async def schedule(self, name, at):
         async with self.lock:
+            plans = self.plans.copy()
             if at:
                 self.check(name)
-                if self.plan or not time.time() < at < time.time() + 366 * 86400:
-                    raise HomeAssistantError(
-                        "Cancel existing plan or choose a future date"
-                    )
-                plan = {"vm": name, "at": at, "id": uuid.uuid4().hex}
-                await self.store.async_save(plan)
-                self.plan = plan
-            elif self.plan and self.plan["vm"] == name:
-                await self.store.async_remove()
-                self.plan = None
-            self.changed()
+                if not time.time() < at < time.time() + 366 * 86400:
+                    raise HomeAssistantError("Choose a future date within a year")
+                plans[name] = {"vm": name, "at": at, "id": uuid.uuid4().hex}
+            elif name in plans:
+                del plans[name]
+            else:
+                return
+            await self.save_plans(plans)
 
     async def tick(self, now):
         self.changed()
         async with self.lock:
-            plan = self.plan
-            if not plan or plan["at"] > time.time():
+            moment = time.time()
+            due = [p for p in self.plans.values() if p["at"] <= moment]
+            if not due:
                 return
-            await self.store.async_remove()
-            self.plan = None
-            self.changed()
+            await self.save_plans(
+                {n: p for n, p in self.plans.items() if p["at"] > moment}
+            )
+        await asyncio.gather(*(self.run_plan(p) for p in due))
+
+    async def run_plan(self, plan):
+        name = plan["vm"]
         if time.time() - plan["at"] >= 90:
-            self.notify("missed", "Missed one-shot backup: " + plan["vm"])
+            self.notify("missed_" + name, "Missed one-shot backup: " + name)
             return
         try:
-            await self.start(plan["vm"], plan["id"])
+            await self.start(name, plan["id"])
         except (HomeAssistantError, ValueError) as exc:
-            self.notify("missed", plan["vm"] + " · " + str(exc))
+            self.notify("missed_" + name, name + " · " + str(exc))

@@ -43,8 +43,33 @@ async def async_setup(hass, config):
             ),
             vol.Optional("at"): vol.Coerce(int),
             vol.Optional("job_id"): str,
-            vol.Optional("speed_limit_mbps"): vol.All(int, vol.Range(min=0, max=100000)),
+            vol.Optional("speed_limit_mbps"): vol.All(
+                int, vol.Range(min=0, max=100000)
+            ),
         },
+    )
+    async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        "set_schedule",
+        entity_domain="sensor",
+        func="async_set_schedule",
+        schema={
+            vol.Required("vm"): str,
+            vol.Required("mode"): vol.In(["off", "daily", "weekly", "interval"]),
+            vol.Optional("time"): str,
+            vol.Optional("second"): str,
+            vol.Optional("days"): [vol.Any(int, str)],
+            vol.Optional("minutes"): vol.All(int, vol.Range(min=1, max=43200)),
+        },
+    )
+    async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        "refresh_vms",
+        entity_domain="sensor",
+        func="async_refresh_vms",
+        schema={},
     )
     return True
 

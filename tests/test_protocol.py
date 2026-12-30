@@ -57,6 +57,62 @@ class Protocol(unittest.TestCase):
         self.assertRaises(ValueError, p.command, "\n", "test")
         self.assertEqual(p.decode("{"), {})
 
+    def test_schedule(self):
+        self.assertEqual(
+            json.loads(p.command(None, "abc", "refresh")), {"requestId": "abc"}
+        )
+        weekly = {
+            "mode": "weekly",
+            "time": "00:00:00",
+            "days": [1, "3", 0],
+            "second": "23:59",
+        }
+        data = json.loads(p.command("ВМ", "abc", "rule", rule=weekly))
+        self.assertEqual(
+            data,
+            {
+                "vm": "ВМ",
+                "requestId": "abc",
+                "rule": {
+                    "mode": "weekly",
+                    "time": "00:00",
+                    "days": "1,3,0",
+                    "second": "23:59",
+                },
+            },
+        )
+        for rule in (
+            {"mode": "daily", "time": "08:00"},
+            {"mode": "interval", "minutes": 43200},
+            {"mode": "off"},
+        ):
+            self.assertEqual(rule, p.schedule_rule(**rule))
+        for rule in (
+            {"mode": "weekly", "time": "23:00", "days": []},
+            {**weekly, "days": [0, "0"]},
+            {**weekly, "days": [7]},
+            {**weekly, "time": "23:59"},
+            {**weekly, "second": "24:00"},
+            {"mode": "daily", "time": "09:00:01"},
+            {"mode": "daily", "time": "09:00", "days": [1]},
+            {"mode": "off", "time": "09:00"},
+            {"mode": "interval", "minutes": True},
+            {"mode": "interval", "minutes": 0},
+            {"mode": "interval", "minutes": 43201},
+        ):
+            self.assertRaises(ValueError, p.schedule_rule, **rule)
+        self.assertFalse(
+            p.overdue(
+                {
+                    "auto": True,
+                    "rule": {"mode": "off"},
+                    "nextUtc": "2001-01-01T00:00:00Z",
+                },
+                2000000000,
+                48,
+            )
+        )
+
     def test_job_control(self):
         job = "a" * 32
         for action in ["stop", "dequeue"]:
