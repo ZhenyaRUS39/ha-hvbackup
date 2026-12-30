@@ -1,0 +1,20 @@
+{
+  "domain": "hvbackup",
+  "name": "HvBackup",
+  "codeowners": [
+    "@ZhenyaRUS39"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "mqtt",
+    "http",
+    "persistent_notification"
+  ],
+  "documentation": "https://github.com/ZhenyaRUS39/ha-hvbackup",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/ZhenyaRUS39/ha-hvbackup/issues",
+  "mqtt": [
+    "hvbackup/discovery/+"
+  ],
+  "version": "1.0.0"
+}

@@ -1,0 +1,76 @@
+"""Backup status and destination capacity."""
+
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
+
+from .entity import Entity, register
+from .protocol import capacity, last_copy, progress, timestamp
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    register(
+        entry,
+        async_add_entities,
+        Sensor,
+        ["status"],
+        ["last", "next", "copies", "progress", "disk", "nas", "result"],
+    )
+
+
+class Sensor(Entity, SensorEntity):
+    def __init__(self, hub, vm, key):
+        super().__init__(hub, vm, key)
+        if key in ("last", "next"):
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+        if key in ("disk", "nas"):
+            self._attr_device_class = SensorDeviceClass.DATA_SIZE
+            self._attr_native_unit_of_measurement = "B"
+            self._attr_suggested_unit_of_measurement = "GiB"
+            self._attr_suggested_display_precision = 1
+        if key == "progress":
+            self._attr_native_unit_of_measurement = "%"
+
+    @property
+    def native_value(self):
+        row = self.row
+        data = self.coordinator.data
+        if self.key == "status":
+            return data.get("state")
+        if self.key in ("last", "next"):
+            value = (
+                last_copy(row) if self.key == "last" else timestamp(row.get("nextUtc"))
+            )
+            return dt_util.utc_from_timestamp(value) if value else None
+        if self.key == "progress":
+            return progress(data, self.vm)
+        if self.key == "copies":
+            counts = [d.get("count") for d in row.get("destinations") or []]
+            return (
+                sum(counts) if counts and all(type(n) is int for n in counts) else None
+            )
+        if self.key == "result":
+            return row.get("lastResult")
+        return capacity(row, self.key)
+
+    @property
+    def extra_state_attributes(self):
+        h = self.coordinator
+        if self.key == "status":
+            return {
+                **h.data,
+                "hvbackup_topic": h.topic,
+                "plan": h.plan,
+                "controls": h.controls,
+            }
+        return None
+
+    async def async_backup(self, vm, action="start", at=None):
+        if self.key != "status":
+            raise HomeAssistantError("Select the HvBackup server status sensor")
+        if action == "start":
+            await self.coordinator.start(vm)
+        elif action == "cancel" or at:
+            await self.coordinator.schedule(vm, 0 if action == "cancel" else at)
+        else:
+            raise HomeAssistantError("Missing schedule time")

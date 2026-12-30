@@ -1,0 +1,17 @@
+name: Validate
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests
+      - run: node --check custom_components/hvbackup/hvbackup-card.js
+      - run: docker run --rm -v "$PWD:/repo:ro" -w /repo -e PYTHONPATH=/repo --entrypoint python ghcr.io/home-assistant/home-assistant:stable tests/runtime.py
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master

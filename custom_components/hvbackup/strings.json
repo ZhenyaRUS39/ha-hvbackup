@@ -1,0 +1,98 @@
+{
+  "config": {
+    "flow_title": "HvBackup · {topic}",
+    "step": {
+      "user": {
+        "data": {
+          "topic": "MQTT base topic",
+          "commands": "Allow backup commands",
+          "alerts": "Persistent alerts",
+          "hours": "Overdue threshold in hours (0 disables)"
+        }
+      }
+    },
+    "error": {
+      "bad_topic": "Enter a base topic without wildcards",
+      "mqtt": "Configure MQTT first"
+    },
+    "abort": {
+      "bad_topic": "Enter a base topic without wildcards",
+      "already_configured": "Topic already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "commands": "Allow backup commands",
+          "alerts": "Persistent alerts",
+          "hours": "Overdue threshold in hours (0 disables)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "last": {
+        "name": "Last copy"
+      },
+      "next": {
+        "name": "Next backup"
+      },
+      "copies": {
+        "name": "Copies"
+      },
+      "progress": {
+        "name": "Progress"
+      },
+      "disk": {
+        "name": "Backup disk free"
+      },
+      "nas": {
+        "name": "Network share free"
+      },
+      "result": {
+        "name": "Last result"
+      }
+    },
+    "button": {
+      "start": {
+        "name": "Back up now"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      },
+      "failed": {
+        "name": "Backup error"
+      },
+      "low": {
+        "name": "Low space"
+      },
+      "late": {
+        "name": "Overdue"
+      }
+    }
+  },
+  "services": {
+    "backup": {
+      "name": "Backup",
+      "description": "Select the server status sensor.",
+      "fields": {
+        "vm": {
+          "name": "Virtual machine"
+        },
+        "action": {
+          "name": "Action"
+        },
+        "at": {
+          "name": "Unix time (seconds)"
+        }
+      }
+    }
+  }
+}

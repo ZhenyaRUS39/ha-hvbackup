@@ -1,0 +1,138 @@
+"""HvBackup MQTT wire format. No Home Assistant imports."""
+
+import json
+import math
+from datetime import datetime
+
+DOMAIN = "hvbackup"
+STATES = {"running", "restoring", "loading", "error", "queued", "idle"}
+
+
+def topic_ok(value):
+    return (
+        isinstance(value, str)
+        and 0 < len(value.encode()) <= 256
+        and value == value.strip()
+        and not value.startswith("$")
+        and not any(c in "+#" or ord(c) < 32 for c in value)
+        and all(part.strip() for part in value.split("/"))
+    )
+
+
+def timestamp(text):
+    if not isinstance(text, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(text)
+        return dt.timestamp() if dt.tzinfo else None
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def decode(raw):
+    if not raw or len(raw) > 1024 * 1024:
+        return {}
+    try:
+        obj = json.loads(raw)
+        return obj if isinstance(obj, dict) else {}
+    except (ValueError, TypeError, RecursionError):
+        return {}
+
+
+def valid_status(obj):
+    if not (
+        isinstance(obj.get("host"), str)
+        and obj["host"].strip()
+        and isinstance(obj.get("state"), str)
+        and obj["state"] in STATES
+        and timestamp(obj.get("time"))
+        and isinstance(obj.get("vms"), list)
+        and isinstance(obj.get("queue", []), list)
+        and isinstance(obj.get("mcp", []), list)
+        and isinstance(obj.get("active") or {}, dict)
+    ):
+        return False
+    seen = set()
+    for row in obj["vms"]:
+        if not isinstance(row, dict):
+            return False
+        name = row.get("vm")
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or len(name) > 256
+            or name in seen
+        ):
+            return False
+        seen.add(name)
+        dest = row.get("destinations") or []
+        if not isinstance(dest, list) or not all(isinstance(d, dict) for d in dest):
+            return False
+    return True
+
+
+def last_copy(vm):
+    return (
+        max(
+            (timestamp(d.get("lastUtc")) or 0 for d in vm.get("destinations") or []),
+            default=0,
+        )
+        or None
+    )
+
+
+def failed(vm):
+    return vm.get("lastResult") in ("error", "failed", "fail") or any(
+        d.get("failed") for d in vm.get("destinations") or []
+    )
+
+
+def overdue(vm, now, hours):
+    if not hours or not vm.get("auto"):
+        return False
+    last = last_copy(vm) or (
+        timestamp(vm.get("lastStartUtc")) if vm.get("lastResult") == "ok" else None
+    )
+    if last:
+        return now - last > hours * 3600
+    upcoming = timestamp(vm.get("nextUtc"))
+    return upcoming is not None and upcoming < now
+
+
+def fresh(data, now):
+    t = timestamp(data.get("time"))
+    return t is not None and -30 <= now - t < 120
+
+
+def command(name, uid):
+    if not name.strip() or any(ord(c) < 32 for c in name):
+        raise ValueError("Invalid VM name")
+    body = json.dumps(
+        {"vm": name, "requestId": uid}, ensure_ascii=False, separators=(",", ":")
+    )
+    if len(body.encode()) > 1024:
+        raise ValueError("MQTT command too long")
+    return body
+
+
+def progress(data, name):
+    job = data.get("active") or {}
+    info = job.get("progress")
+    if job.get("vm") == name and isinstance(info, dict):
+        n = info.get("percent")
+        if isinstance(n, (int, float)) and math.isfinite(n) and 0 <= n <= 100:
+            return n
+    return None
+
+
+def capacity(row, kind):
+    fallback = row.get("freeBytes") if kind == "disk" else None
+    value = next(
+        (
+            item.get("freeBytes", fallback)
+            for item in row.get("destinations") or []
+            if item.get("kind") == kind
+        ),
+        fallback,
+    )
+    return value if type(value) is int and value >= 0 else None

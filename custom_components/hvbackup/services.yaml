@@ -1,0 +1,24 @@
+backup:
+  target:
+    entity:
+      integration: hvbackup
+      domain: sensor
+  fields:
+    vm:
+      required: true
+      selector:
+        text:
+    action:
+      default: start
+      selector:
+        select:
+          options:
+            - start
+            - schedule
+            - cancel
+    at:
+      selector:
+        number:
+          min: 0
+          max: 4102444800
+          mode: box

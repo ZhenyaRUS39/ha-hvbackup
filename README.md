@@ -1,2 +1,25 @@
-# ha-hvbackup
-Home Assistant integration for HvBackup over MQTT. Hyper-V backup monitoring, alerts, on-demand and scheduled backups.
+# HvBackup for Home Assistant
+
+[Русская инструкция](README.ru.md) · [Windows app](https://github.com/ZhenyaRUS39/HvBackup)
+
+Monitor Hyper-V backups over MQTT. Each server has a status sensor and a connectivity indicator. Each VM has backup times, result, copy count, progress, disk and network capacity, problem sensors and a start button.
+
+## Install
+
+1. Set up MQTT in Home Assistant 2026.6 or newer. In HvBackup enable MQTT status publishing on the same broker. Give each host a unique topic such as `hvbackup/HV-01`.
+2. In HACS open **Custom repositories**, add `https://github.com/ZhenyaRUS39/ha-hvbackup` as **Integration**, download HvBackup and restart Home Assistant. Alternatively copy `custom_components/hvbackup` into your configuration's `custom_components` folder.
+3. Open **Settings → Devices & services → Add integration → HvBackup** and enter the base topic without `/status`. Repeat for other hosts. With HvBackup 1.25 and Home Assistant support enabled, confirm discovery instead. Version 1.24.1 supports manual setup without capacity readings.
+4. Commands default to off. Enable them both in HvBackup and in integration options for remote control. Restrict MQTT publish access to the trusted host for status, availability, discovery, events and acknowledgements, and to authorized controllers for commands. Use TLS and per-client credentials. Restrict entity access to trusted users. Disable old duplicate scheduling automations before migration.
+
+## Optional dashboard
+
+Add a JavaScript module resource `/hvbackup/hvbackup-card.js` in dashboard resources, refresh the browser and add a manual card. The card uses Russian labels. Omit entity for a server selector.
+
+```yaml
+type: custom:hvbackup-monitor
+# entity: sensor.hvbackup_hv_01_status
+```
+
+Expand a VM to see free space per destination. Windows reports available bytes for the backup account on the SMB folder, subject to server quota reporting. Unknown capacity (including FTP) stays unknown. The low space flag includes temporary export storage and a 10% margin. Alerts also cover offline hosts (120 seconds), errors and overdue automated backups (default 48 hours).
+
+The card starts now or chooses the next occurrence of a browser-local time. One pending run per server survives restart. HA must be running and the server online. A run missed by 90 seconds or more is skipped. The action `hvbackup.backup` targets the server status sensor and accepts `vm`, `action` (start, schedule, cancel) and `at` (Unix seconds for schedule). Acceptance confirms queueing only. Check the queue before retrying on timeout.
